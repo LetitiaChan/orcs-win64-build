@@ -238,7 +238,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.detect.outputs.tag || 'unknown' }}
+          TAG: ${{ inputs.tag || needs.detect.outputs.tag || 'unknown' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           DETECT_RESULT: ${{ needs.detect.result }}
           BUILD_RESULT: ${{ needs.build.result }}
