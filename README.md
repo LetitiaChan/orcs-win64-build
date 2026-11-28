@@ -1,0 +1,51 @@
+# Codebuddy Win64 构建仓库
+
+私有构建仓库：从上游 `stablyai/orca` 的**正式 Release tag** 构建 Codebuddy 品牌化的 Windows x64 安装包，**不签名**，产物上传到本仓库的 GitHub Release。
+
+## 工作方式
+
+- 每 2 小时检查一次上游最新正式 Release（`releases/latest`，自动排除 pre-release）。
+- 发现新版本后：
+  1. 浅克隆上游对应 tag 到 `source/`；
+  2. 应用 `patches/codebuddy-win64.patch`；
+  3. 复制 `overlay/resources/win32/bin/codebuddy.cmd`；
+  4. 用 `scripts/set-package-bin.mjs` 给 `package.json` 增加 `bin.codebuddy`；
+  5. 安装桌面与 `mobile/` 依赖；
+  6. `pnpm run build:desktop` → `ensure:electron-runtime` → `electron-builder --win --x64`；
+  7. 运行 `scripts/verify-win64.ps1` 验收；
+  8. 在本仓库创建 release tag `v<版本>` 并上传安装包与 `latest.yml`。
+- **幂等**：本仓库已存在同名 release tag 就跳过；构建失败不建 tag，下一轮自动重试。
+
+## 手动触发
+
+```bash
+gh workflow run win64-release.yml -f tag=v1.4.281
+```
+
+留空 `tag` 则取上游最新正式版。
+
+## 维护补丁
+
+`patches/codebuddy-win64.patch` 是基于上游 `main` 生成的产品定制补丁。上游文件变化导致补丁打不上时，构建会**显式失败**，需要：
+
+1. 在本地把补丁 rebase/重新应用到新的 tag；
+2. 重新生成 `patches/codebuddy-win64.patch`；
+3. 提交并推送本仓库。
+
+不要自动解决冲突。
+
+## 已知风险
+
+- 全新 pnpm store 首次安装可能触发 node-pty 的 `EPERM`（Windows 目录 rename 被占用）。workflow 已带 3 次重试与 pnpm store 缓存；若仍失败，需要在 workflow 里追加一个 rename 失败时复制发布的兜底补丁。
+- `windows-2022` 托管 runner 的 VS2022/Rust 工具链与本地 VS2019 有差异；首次运行需确认。
+- 构建产物**未签名**，Windows SmartScreen/自动更新签名校验可能提示或拒绝。
+
+## 目录
+
+```text
+.github/workflows/win64-release.yml   构建与发布流程
+patches/codebuddy-win64.patch         产品定制补丁（14 个文件）
+overlay/resources/win32/bin/          新增文件（codebuddy.cmd）
+scripts/set-package-bin.mjs           注入 bin.codebuddy
+scripts/verify-win64.ps1              产物验收
+```

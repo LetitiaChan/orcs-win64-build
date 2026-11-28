@@ -1,0 +1,5 @@
+{
+  "name": "codebuddy-win64-build",
+  "private": true,
+  "packageManager": "pnpm@12.18.0"
+}

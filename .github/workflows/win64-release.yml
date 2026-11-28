@@ -1,0 +1,206 @@
+name: Codebuddy Win64 Release
+
+# Builds the Codebuddy-branded Windows x64 installer from an upstream Orca release tag.
+# State: a GitHub Release tagged with the upstream tag (for example v1.4.281) in this repo.
+# Polling: every 2 hours. Manual: workflow_dispatch with an optional upstream tag.
+
+on:
+  schedule:
+    - cron: '0 */2 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Upstream Orca release tag (e.g. v1.4.281). Empty = latest stable release.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codebuddy-win64-release
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.detect.outputs.tag }}
+      version: ${{ steps.detect.outputs.version }}
+      should_build: ${{ steps.detect.outputs.should_build }}
+    steps:
+      - name: Resolve upstream release and build state
+        id: detect
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-}"
+          if [ -z "$tag" ]; then
+            if ! tag="$(gh api repos/stablyai/orca/releases/latest --jq .tag_name 2>/dev/null)"; then
+              tag="$(curl -fsSL https://api.github.com/repos/stablyai/orca/releases/latest | jq -r .tag_name)"
+            fi
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected upstream release tag: $tag"
+            exit 1
+          fi
+          version="${tag#v}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+            echo "Already built $tag; nothing to do."
+          else
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            echo "Will build $tag."
+          fi
+
+  build:
+    needs: detect
+    if: needs.detect.outputs.should_build == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      ORCA_BACKGROUND_LAUNCH: '1'
+    steps:
+      - name: Checkout build harness
+        uses: actions/checkout@v6
+
+      - name: Checkout upstream release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "${{ needs.detect.outputs.tag }}" https://github.com/stablyai/orca.git source
+
+      - name: Apply Codebuddy customization
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd source
+          git apply --verbose ../patches/codebuddy-win64.patch
+          cp ../overlay/resources/win32/bin/codebuddy.cmd resources/win32/bin/codebuddy.cmd
+          node ../scripts/set-package-bin.mjs package.json
+
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: source/package.json
+          check-latest: true
+          cache: pnpm
+          cache-dependency-path: |
+            source/pnpm-lock.yaml
+            source/mobile/pnpm-lock.yaml
+
+      - name: Toolchain versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          pnpm --version
+          git --version
+          if ! command -v cargo >/dev/null 2>&1; then
+            echo "::error::cargo is not available on this runner"
+            exit 1
+          fi
+          cargo --version
+          rustc --version
+
+      - name: Install desktop dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd source
+          for attempt in 1 2 3; do
+            if pnpm install --frozen-lockfile; then
+              exit 0
+            fi
+            echo "::warning::pnpm install failed (attempt $attempt/3)"
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 30
+          done
+
+      - name: Install mobile dependencies
+        shell: bash
+        working-directory: source/mobile
+        run: pnpm install --frozen-lockfile
+
+      - name: Build desktop assets
+        shell: bash
+        working-directory: source
+        run: pnpm run build:desktop
+
+      - name: Ensure Electron runtime
+        shell: bash
+        working-directory: source
+        run: pnpm run ensure:electron-runtime
+
+      - name: Package Windows x64 (unsigned)
+        shell: bash
+        working-directory: source
+        run: pnpm exec electron-builder --config config/electron-builder.config.cjs --win --x64 --publish never
+
+      - name: Verify artifacts
+        shell: pwsh
+        working-directory: source
+        run: pwsh -NoProfile -File "$env:GITHUB_WORKSPACE\scripts\verify-win64.ps1"
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: win64-installer
+          path: |
+            source/dist/orca-windows-setup.exe
+            source/dist/latest.yml
+          retention-days: 14
+
+  publish:
+    needs: [detect, build]
+    if: needs.detect.outputs.should_build == 'true' && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download installer
+        uses: actions/download-artifact@v4
+        with:
+          name: win64-installer
+          path: artifacts
+
+      - name: Create GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.detect.outputs.tag }}
+          VERSION: ${{ needs.detect.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; nothing to do."
+            exit 0
+          fi
+          sha256="$(sha256sum artifacts/orca-windows-setup.exe | cut -d' ' -f1)"
+          gh release create "$TAG" \
+            artifacts/orca-windows-setup.exe \
+            artifacts/latest.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Codebuddy Win64 ${VERSION}" \
+            --notes "Upstream: stablyai/orca ${TAG}
+
+          Unsigned Windows x64 installer built from the upstream release tag with the Codebuddy customization patch.
+
+          SHA256: \`${sha256}\`"

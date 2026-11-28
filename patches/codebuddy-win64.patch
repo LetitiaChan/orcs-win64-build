@@ -1,0 +1,445 @@
+diff --git a/config/electron-builder.config.cjs b/config/electron-builder.config.cjs
+index a5c3a3c20b9..9721368e8ce 100644
+--- a/config/electron-builder.config.cjs
++++ b/config/electron-builder.config.cjs
+@@ -135,6 +135,12 @@ const devChannelRepo = isHourlyChannel
+       ? 'orca-adhoc'
+       : null
+ const appId = 'com.stablyai.orca'
++// Keep macOS bundle/Cask identity and Linux package names on Orca; only the Windows package is Codebuddy.
++const requestedTargets = process.argv.filter((arg) => /^--(?:win|mac|linux)(?:=|$)/u.test(arg))
++const isWindowsPackagingTarget =
++  requestedTargets.some((arg) => arg.startsWith('--win')) ||
++  (requestedTargets.length === 0 && process.platform === 'win32')
++const productName = isWindowsPackagingTarget ? 'Codebuddy' : 'Orca'
+ const featureWallResources = {
+   from: 'resources/onboarding/feature-wall',
+   to: 'onboarding/feature-wall'
+@@ -272,7 +278,7 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
+ /** @type {import('electron-builder').Configuration} */
+ module.exports = {
+   appId,
+-  productName: 'Orca',
++  productName,
+   protocols: [{ name: 'Orca', schemes: ['orca'] }],
+   toolsets: { appimage: '1.0.3' },
+   ...(devChannelBuildVersion
+@@ -345,7 +351,7 @@ module.exports = {
+     '!resources/plugins/launch/**',
+     // afterPack copies the target's speech engine to resources/node_modules; asar would duplicate it and ship other variants.
+     '!node_modules/{transcribe-cpp,@transcribe-cpp,koffi,@koromix}{,/**/*}',
+-    // CLI shim belongs beside resources/bin/orca.exe; unpacking source creates a second .cmd without its executable (#7351).
++    // CLI shims belong beside resources/bin/codebuddy.exe and resources/bin/orca.exe; unpacking source creates a second .cmd without its executable (#7351).
+     '!resources/win32{,/**/*}'
+   ],
+   // Node-mode CLI/daemon/foreign SQLite reader/serve entries cannot read asar; unpack their shared/main dependencies too.
+@@ -630,7 +636,7 @@ module.exports = {
+     }
+   },
+   win: {
+-    executableName: 'Orca',
++    executableName: 'Codebuddy',
+     // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
+     // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
+     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
+@@ -642,10 +648,18 @@ module.exports = {
+     extraResources: [
+       ...commonExtraResources,
+       ...windowsRuntimeResources,
++      {
++        from: 'resources/win32/bin/codebuddy.cmd',
++        to: 'bin/codebuddy.cmd'
++      },
+       {
+         from: 'resources/win32/bin/orca.cmd',
+         to: 'bin/orca.cmd'
+       },
++      {
++        from: 'native/windows-cli-launcher/.build/codebuddy.exe',
++        to: 'bin/codebuddy.exe'
++      },
+       {
+         from: 'native/windows-cli-launcher/.build/orca.exe',
+         to: 'bin/orca.exe'
+diff --git a/config/nsis/orca-installer-hooks.nsh b/config/nsis/orca-installer-hooks.nsh
+index 542c4382765..fa0a42ae8d8 100644
+--- a/config/nsis/orca-installer-hooks.nsh
++++ b/config/nsis/orca-installer-hooks.nsh
+@@ -126,6 +126,9 @@
+     ${endIf}
+     nsExec::Exec 'taskkill /F /IM "${APP_EXECUTABLE_FILENAME}" $2'
+     Pop $0
++    ; Older builds shipped Orca.exe; kill both names while upgrading or uninstalling.
++    nsExec::Exec 'taskkill /F /IM "Orca.exe" $2'
++    Pop $0
+     nsExec::Exec 'taskkill /F /IM "orca-terminal-daemon.exe" $2'
+     Pop $0
+     ; WSL hosts: the detached wsl.exe holders and each host's server keep their distros running. Orca
+diff --git a/config/nsis/orca-other-install-check.nsh b/config/nsis/orca-other-install-check.nsh
+index 291a9824dee..80a72028769 100644
+--- a/config/nsis/orca-other-install-check.nsh
++++ b/config/nsis/orca-other-install-check.nsh
+@@ -22,8 +22,11 @@
+         StrCpy ${OUT} "unknown"
+       ${elseIf} $R5 != $INSTDIR
+       ${andIf} $R5 != "$INSTDIR\"
+-      ${andIf} ${FileExists} "$R5\${APP_EXECUTABLE_FILENAME}"
+-        StrCpy ${OUT} "other"
++        ${if} ${FileExists} "$R5\${APP_EXECUTABLE_FILENAME}"
++          StrCpy ${OUT} "other"
++        ${elseIf} ${FileExists} "$R5\Orca.exe"
++          StrCpy ${OUT} "other"
++        ${endIf}
+       ${endIf}
+     ${elseIf} $R7 != ${ORCA_ERROR_FILE_NOT_FOUND}
+       StrCpy ${OUT} "unknown"
+diff --git a/config/scripts/native-build/windows/build-windows-cli-launcher.mjs b/config/scripts/native-build/windows/build-windows-cli-launcher.mjs
+index 2899843bd74..e6b6157bfc1 100644
+--- a/config/scripts/native-build/windows/build-windows-cli-launcher.mjs
++++ b/config/scripts/native-build/windows/build-windows-cli-launcher.mjs
+@@ -14,25 +14,66 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+   const crateRoot = join(repoRoot, 'native', 'windows-cli-launcher')
+   const iconPath = join(repoRoot, 'resources', 'build', 'icon.ico')
+   const output = readArg('--output') ?? join(crateRoot, '.build', 'orca.exe')
+-  for (const binName of ['orca', 'orca-administrator-restart']) {
++  const fingerprintInputs = [
++    join(crateRoot, 'src', 'administrator_status.rs'),
++    join(crateRoot, 'src', 'administrator_restart.rs'),
++    join(crateRoot, 'src', 'administrator_launcher.rs'),
++    iconPath,
++    join(repoRoot, 'config/scripts/native-build/windows/build-windows-cli-launcher.mjs')
++  ]
++  const builds = [
++    {
++      binName: 'orca',
++      label: 'Windows CLI launcher',
++      outputPath: output,
++      filename: 'orca.exe',
++      productName: 'Orca',
++      fileDescription: 'Orca CLI Launcher',
++      companyName: 'Stably AI',
++      legalCopyright: 'Copyright (C) Stably AI. All rights reserved.',
++      buildSalt: ''
++    },
++    {
++      binName: 'orca-administrator-restart',
++      label: 'Windows administrator restart launcher',
++      outputPath: join(dirname(output), 'orca-administrator-restart.exe'),
++      filename: 'orca-administrator-restart.exe',
++      productName: 'Orca',
++      fileDescription: 'Orca Administrator Restart Launcher',
++      companyName: 'Stably AI',
++      legalCopyright: 'Copyright (C) Stably AI. All rights reserved.',
++      buildSalt: 'orca-administrator-restart'
++    },
++    {
++      binName: 'orca',
++      label: 'Codebuddy CLI launcher',
++      outputPath: join(dirname(output), 'codebuddy.exe'),
++      filename: 'codebuddy.exe',
++      productName: 'Codebuddy',
++      fileDescription: 'Codebuddy CLI Launcher',
++      companyName: 'Codebuddy',
++      legalCopyright: 'Copyright (C) Codebuddy. All rights reserved.',
++      buildSalt: 'codebuddy-cli-launcher'
++    }
++  ]
++  for (const build of builds) {
+     compileWindowsRustExecutable({
+       repoRoot,
+       crateRoot,
+-      binName,
+-      label: binName === 'orca' ? 'Windows CLI launcher' : 'Windows administrator restart launcher',
+-      fingerprintInputs: [
+-        join(crateRoot, 'src', 'administrator_status.rs'),
+-        join(crateRoot, 'src', 'administrator_restart.rs'),
+-        join(crateRoot, 'src', 'administrator_launcher.rs'),
+-        iconPath,
+-        join(repoRoot, 'config/scripts/native-build/windows/build-windows-cli-launcher.mjs')
+-      ],
++      binName: build.binName,
++      label: build.label,
++      fingerprintInputs,
+       arch: readArg('--arch'),
+-      outputPath: binName === 'orca' ? output : join(dirname(output), `${binName}.exe`),
++      outputPath: build.outputPath,
++      buildSalt: build.buildSalt,
+       buildEnv: (version) => ({
+         ORCA_LAUNCHER_VERSION: version,
+         ORCA_LAUNCHER_ICON: iconPath,
+-        ORCA_LAUNCHER_FILENAME: `${binName}.exe`
++        ORCA_LAUNCHER_FILENAME: build.filename,
++        ORCA_LAUNCHER_PRODUCT_NAME: build.productName,
++        ORCA_LAUNCHER_FILE_DESCRIPTION: build.fileDescription,
++        ORCA_LAUNCHER_COMPANY_NAME: build.companyName,
++        ORCA_LAUNCHER_LEGAL_COPYRIGHT: build.legalCopyright
+       })
+     })
+   }
+diff --git a/config/scripts/native-build/windows/windows-rust-executable-build.mjs b/config/scripts/native-build/windows/windows-rust-executable-build.mjs
+index f67a39226da..71695258183 100644
+--- a/config/scripts/native-build/windows/windows-rust-executable-build.mjs
++++ b/config/scripts/native-build/windows/windows-rust-executable-build.mjs
+@@ -10,8 +10,8 @@ const RUST_TARGETS = {
+   arm64: 'aarch64-pc-windows-msvc'
+ }
+ 
+-export function windowsRustExecutableFingerprint(inputPaths, version) {
+-  const hash = createHash('sha256').update(version)
++export function windowsRustExecutableFingerprint(inputPaths, version, buildSalt = '') {
++  const hash = createHash('sha256').update(version).update('\0').update(buildSalt)
+   for (const inputPath of inputPaths) {
+     hash.update('\0').update(readFileSync(inputPath))
+   }
+@@ -56,7 +56,8 @@ export function compileWindowsRustExecutable({
+   fingerprintInputs,
+   arch,
+   outputPath,
+-  buildEnv
++  buildEnv,
++  buildSalt = ''
+ }) {
+   if (process.platform !== 'win32') {
+     // Missing output must fail: electron-builder otherwise treats skipped native build as successful packaging.
+@@ -78,7 +79,8 @@ export function compileWindowsRustExecutable({
+       join(repoRoot, 'config/scripts/native-build/windows/windows-rust-executable-build.mjs'),
+       ...fingerprintInputs
+     ],
+-    rustTarget ? `${version}\0${rustTarget}` : version
++    rustTarget ? `${version}\0${rustTarget}` : version,
++    buildSalt
+   )
+ 
+   mkdirSync(dirname(outputPath), { recursive: true })
+diff --git a/native/windows-cli-launcher/build.rs b/native/windows-cli-launcher/build.rs
+index eb66b08d0e8..a51ca8b307d 100644
+--- a/native/windows-cli-launcher/build.rs
++++ b/native/windows-cli-launcher/build.rs
+@@ -12,6 +12,10 @@ fn main() {
+     println!("cargo:rerun-if-env-changed=ORCA_LAUNCHER_VERSION");
+     println!("cargo:rerun-if-env-changed=ORCA_LAUNCHER_ICON");
+     println!("cargo:rerun-if-env-changed=ORCA_LAUNCHER_FILENAME");
++    println!("cargo:rerun-if-env-changed=ORCA_LAUNCHER_PRODUCT_NAME");
++    println!("cargo:rerun-if-env-changed=ORCA_LAUNCHER_FILE_DESCRIPTION");
++    println!("cargo:rerun-if-env-changed=ORCA_LAUNCHER_COMPANY_NAME");
++    println!("cargo:rerun-if-env-changed=ORCA_LAUNCHER_LEGAL_COPYRIGHT");
+ 
+     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+         return;
+@@ -24,13 +28,17 @@ fn main() {
+     let (major, minor, patch) = numeric_version_parts(&version);
+ 
+     let mut resource = winresource::WindowsResource::new();
+-    resource.set("ProductName", "Orca");
+-    resource.set("FileDescription", "Orca CLI Launcher");
+-    resource.set("CompanyName", "Stably AI");
+-    resource.set(
+-        "LegalCopyright",
+-        "Copyright (C) Stably AI. All rights reserved.",
+-    );
++    let product_name = env::var("ORCA_LAUNCHER_PRODUCT_NAME").unwrap_or_else(|_| "Orca".into());
++    let file_description =
++        env::var("ORCA_LAUNCHER_FILE_DESCRIPTION").unwrap_or_else(|_| "Orca CLI Launcher".into());
++    let company_name =
++        env::var("ORCA_LAUNCHER_COMPANY_NAME").unwrap_or_else(|_| "Stably AI".into());
++    let legal_copyright = env::var("ORCA_LAUNCHER_LEGAL_COPYRIGHT")
++        .unwrap_or_else(|_| "Copyright (C) Stably AI. All rights reserved.".into());
++    resource.set("ProductName", &product_name);
++    resource.set("FileDescription", &file_description);
++    resource.set("CompanyName", &company_name);
++    resource.set("LegalCopyright", &legal_copyright);
+     let filename = env::var("ORCA_LAUNCHER_FILENAME").unwrap_or_else(|_| "orca.exe".into());
+     resource.set("InternalName", &filename);
+     resource.set("OriginalFilename", &filename);
+diff --git a/native/windows-cli-launcher/src/main.rs b/native/windows-cli-launcher/src/main.rs
+index 3ea19c6a502..8d465c5598e 100644
+--- a/native/windows-cli-launcher/src/main.rs
++++ b/native/windows-cli-launcher/src/main.rs
+@@ -40,24 +40,27 @@ fn main() {
+ 
+     let Some(resources_directory) = launcher.parent().and_then(Path::parent) else {
+         fail(&format!(
+-            "Unable to locate Orca.exe next to \"{}\"",
++            "Unable to locate Codebuddy.exe or Orca.exe next to \"{}\"",
+             launcher.display()
+         ))
+     };
+     let Some(app_directory) = resources_directory.parent() else {
+         fail(&format!(
+-            "Unable to locate Orca.exe next to \"{}\"",
++            "Unable to locate Codebuddy.exe or Orca.exe next to \"{}\"",
+             resources_directory.display()
+         ))
+     };
+ 
+-    let electron_path = app_directory.join("Orca.exe");
+-    if !electron_path.is_file() {
+-        fail(&format!(
+-            "Unable to locate Orca.exe next to \"{}\"",
+-            resources_directory.display()
+-        ));
+-    }
++    let electron_path = ["Codebuddy.exe", "Orca.exe"]
++        .into_iter()
++        .map(|name| app_directory.join(name))
++        .find(|path| path.is_file())
++        .unwrap_or_else(|| {
++            fail(&format!(
++                "Unable to locate Codebuddy.exe or Orca.exe next to \"{}\"",
++                resources_directory.display()
++            ))
++        });
+ 
+     let cli_path: PathBuf = resources_directory
+         .join("app.asar.unpacked")
+diff --git a/src/main/cli/cli-installer.ts b/src/main/cli/cli-installer.ts
+index 389cd7c3326..05d83fc6a04 100644
+--- a/src/main/cli/cli-installer.ts
++++ b/src/main/cli/cli-installer.ts
+@@ -139,7 +139,7 @@ export class CliInstaller extends CliPathRegistration {
+       await this.installSymlink(status)
+       await this.removeLegacyLinuxCommandIfManaged(status.launcherPath)
+     } else if (this.isWindowsPackagedBundledCommand(status.commandPath, status.launcherPath)) {
+-      // Why: packaged Windows already ships resources/bin/orca.exe; registration only owns the PATH entry.
++      // Why: packaged Windows already ships resources/bin/codebuddy.exe (and the orca.exe alias); registration only owns the PATH entry.
+     } else {
+       await mkdir(dirname(status.commandPath), { recursive: true })
+       await this.installWindowsWrapper(status.commandPath, status.launcherPath)
+diff --git a/src/main/cli/installation/cli-install-location.ts b/src/main/cli/installation/cli-install-location.ts
+index a9ddf6b191b..5d44b63a425 100644
+--- a/src/main/cli/installation/cli-install-location.ts
++++ b/src/main/cli/installation/cli-install-location.ts
+@@ -70,6 +70,9 @@ export abstract class CliInstallLocation {
+       // Why: development builds must not claim the production shell command.
+       return DEV_COMMAND_NAME
+     }
++    if (this.platform === 'win32' && this.isPackaged) {
++      return 'codebuddy'
++    }
+     return this.platform === 'linux' ? LINUX_CLI_COMMAND_NAME : 'orca'
+   }
+ 
+diff --git a/src/main/cli/packaged-assets/bundled-cli-launcher-path.ts b/src/main/cli/packaged-assets/bundled-cli-launcher-path.ts
+index 5bb5eb99e6a..de4841e32fc 100644
+--- a/src/main/cli/packaged-assets/bundled-cli-launcher-path.ts
++++ b/src/main/cli/packaged-assets/bundled-cli-launcher-path.ts
+@@ -15,7 +15,7 @@ export function getBundledLauncherPath(
+     return join(resourcesPath, 'bin', LINUX_CLI_COMMAND_NAME)
+   }
+   if (platform === 'win32') {
+-    return join(resourcesPath, 'bin', 'orca.exe')
++    return join(resourcesPath, 'bin', 'codebuddy.exe')
+   }
+   return null
+ }
+diff --git a/src/main/daemon/launch/daemon-launched-child-spawn.ts b/src/main/daemon/launch/daemon-launched-child-spawn.ts
+index fa680366701..451ba277887 100644
+--- a/src/main/daemon/launch/daemon-launched-child-spawn.ts
++++ b/src/main/daemon/launch/daemon-launched-child-spawn.ts
+@@ -116,7 +116,7 @@ export function spawnDaemonChildProcess(
+       ...childOptions,
+       modulePath: forkEntryPath,
+       args: scriptArgs,
+-      // Keep the byte-identical Orca.exe outside the updater's kill zone.
++      // Keep the byte-identical app executable outside the updater's kill zone.
+       ...(relocatedExecPath ? { execPath: relocatedExecPath } : {}),
+       execArgv: [...process.execArgv, ...DAEMON_V8_FLAGS],
+       env: daemonEnv
+diff --git a/src/main/orcad/browser-providers/orcad-browser-provider.ts b/src/main/orcad/browser-providers/orcad-browser-provider.ts
+index ccb97c7f643..6fb51db8de0 100644
+--- a/src/main/orcad/browser-providers/orcad-browser-provider.ts
++++ b/src/main/orcad/browser-providers/orcad-browser-provider.ts
+@@ -88,12 +88,15 @@ export function installedElectronCandidates(
+     ]
+   }
+   if (platform === 'win32') {
+-    return [
+-      ...(environment.LOCALAPPDATA
+-        ? [joinPath(environment.LOCALAPPDATA, 'Programs', 'Orca', 'Orca.exe')]
+-        : []),
+-      ...(environment.ProgramFiles ? [joinPath(environment.ProgramFiles, 'Orca', 'Orca.exe')] : [])
+-    ]
++    const installParents = [
++      environment.LOCALAPPDATA ? joinPath(environment.LOCALAPPDATA, 'Programs') : null,
++      environment.ProgramFiles ?? null
++    ].filter((root): root is string => root !== null)
++    return installParents.flatMap((parent) =>
++      ['Codebuddy', 'Orca'].flatMap((productName) =>
++        ['Codebuddy.exe', 'Orca.exe'].map((exeName) => joinPath(parent, productName, exeName))
++      )
++    )
+   }
+   const servedAppImage = environment[ORCA_SERVE_APPIMAGE_ENV]
+   return [
+diff --git a/src/main/uninstall/orca-install-identity.ts b/src/main/uninstall/orca-install-identity.ts
+index 2988c54d9ce..9b157b494bb 100644
+--- a/src/main/uninstall/orca-install-identity.ts
++++ b/src/main/uninstall/orca-install-identity.ts
+@@ -71,10 +71,13 @@ async function otherMacBuild(
+ }
+ 
+ function windowsInstallDirs(env: NodeJS.ProcessEnv): string[] {
+-  return [
+-    env.LOCALAPPDATA ? win32.join(env.LOCALAPPDATA, 'Programs', 'Orca') : null,
+-    env.ProgramFiles ? win32.join(env.ProgramFiles, 'Orca') : null
+-  ].filter((dir): dir is string => dir !== null)
++  const roots = [
++    env.LOCALAPPDATA ? win32.join(env.LOCALAPPDATA, 'Programs') : null,
++    env.ProgramFiles ?? null
++  ].filter((root): root is string => root !== null)
++  return roots.flatMap((root) =>
++    ['Codebuddy', 'Orca'].map((productName) => win32.join(root, productName))
++  )
+ }
+ 
+ // Mirrors config/nsis/orca-other-install-check.nsh: the other registration is the other install dir.
+@@ -83,10 +86,13 @@ async function otherWindowsBuild(
+   own: string | null
+ ): Promise<string | null> {
+   for (const dir of windowsInstallDirs(input.env)) {
+-    if (
+-      dir.toLowerCase() !== own?.toLowerCase() &&
+-      (await input.exists(win32.join(dir, 'Orca.exe')))
+-    ) {
++    if (dir.toLowerCase() === own?.toLowerCase()) {
++      continue
++    }
++    if (await input.exists(win32.join(dir, 'Codebuddy.exe'))) {
++      return `Codebuddy in ${dir}`
++    }
++    if (await input.exists(win32.join(dir, 'Orca.exe'))) {
+       return `Orca in ${dir}`
+     }
+   }
+diff --git a/src/main/updater/lifecycle/windows-update-install-directory.ts b/src/main/updater/lifecycle/windows-update-install-directory.ts
+index 6cc57188778..d5398e5cd9f 100644
+--- a/src/main/updater/lifecycle/windows-update-install-directory.ts
++++ b/src/main/updater/lifecycle/windows-update-install-directory.ts
+@@ -1,13 +1,14 @@
+ import { readdirSync } from 'node:fs'
+ import { win32 } from 'node:path'
+ 
+-const UNINSTALLER_NAME = 'Uninstall Orca.exe'
++const UNINSTALLER_NAMES = new Set(['uninstall codebuddy.exe', 'uninstall orca.exe'])
+ const INSTALL_DIRECTORIES = new Set(['locales', 'resources'])
+ // Exact names for Electron's non-binary top-level files: a broad .txt/.json/.html/.log match would
+ // let user documents pass, and the next RMDir /r of InstallLocation would delete them.
+ const INSTALL_FILES = new Set([
++  'codebuddy.exe',
+   'orca.exe',
+-  UNINSTALLER_NAME.toLowerCase(),
++  ...UNINSTALLER_NAMES,
+   'icudtl.dat',
+   'license.electron.txt',
+   'licenses.chromium.html',
+@@ -26,7 +27,9 @@ function isDedicatedOrcaInstallDirectory(directory: string): boolean {
+   }
+   try {
+     const entries = readdirSync(directory, { withFileTypes: true })
+-    if (!entries.some((entry) => entry.isFile() && entry.name === UNINSTALLER_NAME)) {
++    if (
++      !entries.some((entry) => entry.isFile() && UNINSTALLER_NAMES.has(entry.name.toLowerCase()))
++    ) {
+       return false
+     }
+     return entries.every((entry) =>
