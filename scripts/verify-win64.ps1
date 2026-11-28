@@ -79,9 +79,7 @@ if (Test-Path -LiteralPath $appUpdate) {
   if ($appUpdateText -match '(?m)^publisherName:') {
     Fail 'app-update.yml still pins publisherName'
   }
-  if ($appUpdateText -notmatch 'verifyUpdateCodeSignature:\s*false') {
-    Write-Warning 'verifyUpdateCodeSignature is not present in app-update.yml'
-  }
+  Write-Host '[verify-win64] publisherName omitted; electron-updater skips signature verification.'
   Write-Host '[verify-win64] app-update.yml:'
   $appUpdateText.TrimEnd().Split("`n") | ForEach-Object { Write-Host "  $_" }
 }

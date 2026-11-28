@@ -51,7 +51,9 @@ gh workflow run win64-release.yml -f tag=v1.4.281
 
 ## 自动更新
 
-当前 Codebuddy 构建**禁用**了更新检查（`CODEBUDDY_UPDATES_DISABLED = true`），只暴露 stable 通道；包未签名，构建配置同时省略 `publisherName` 并设置 `verifyUpdateCodeSignature: false`。
+当前 Codebuddy 构建**禁用**了更新检查（`CODEBUDDY_UPDATES_DISABLED = true`），只暴露 stable 通道；包未签名，构建配置省略 `publisherName` 并设置 `verifyUpdateCodeSignature: false`。
+
+未签名更新依赖 `app-update.yml` 中**不写** `publisherName`：electron-updater 的 `NsisUpdater.verifySignature` 在 `publisherName == null` 时会跳过 Authenticode 校验。`win.verifyUpdateCodeSignature` 是构建期开关，不会写入 `app-update.yml`。
 
 要启用自动更新，需要：
 
