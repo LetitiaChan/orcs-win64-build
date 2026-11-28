@@ -40,6 +40,15 @@ gh workflow run win64-release.yml -f tag=v1.4.281
 - `windows-2022` 托管 runner 的 VS2022/Rust 工具链与本地 VS2019 有差异；首次运行需确认。
 - 构建产物**未签名**，Windows SmartScreen/自动更新签名校验可能提示或拒绝。
 
+## 验证记录
+
+- **2026-11-28，v1.4.281，windows-2022**：构建成功（run 46150557646，约 16 分钟）。
+  - 安装包 `228,541,813` 字节，SHA256 `e88233e80ed500f0aace5fd170cb05a1575b31d3fd4583fe89b19a4ef6754962`。
+  - 验收通过：版本 1.4.281、x64、7 个 CLI shim 齐全、`NotSigned`。
+  - Release：<https://github.com/LetitiaChan/codebuddy-win64-build/releases/tag/v1.4.281>
+- 首次运行在打补丁步骤失败：Windows runner 默认 `core.autocrlf=true`，上游源码被 checkout 成 CRLF；已通过关闭 autocrlf + `.gitattributes` 锁定 LF 修复。
+- 幂等已验证：Release 已存在时再次触发，`detect` 成功、`build`/`publish` 跳过。
+
 ## 目录
 
 ```text
