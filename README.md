@@ -49,11 +49,22 @@ gh workflow run win64-release.yml -f tag=v1.4.281
 - 首次运行在打补丁步骤失败：Windows runner 默认 `core.autocrlf=true`，上游源码被 checkout 成 CRLF；已通过关闭 autocrlf + `.gitattributes` 锁定 LF 修复。
 - 幂等已验证：Release 已存在时再次触发，`detect` 成功、`build`/`publish` 跳过。
 
+## 自动更新
+
+当前 Codebuddy 构建**禁用**了更新检查（`CODEBUDDY_UPDATES_DISABLED = true`），只暴露 stable 通道；包未签名，构建配置同时省略 `publisherName` 并设置 `verifyUpdateCodeSignature: false`。
+
+要启用自动更新，需要：
+
+1. 准备一个**公开**的发布位置（公开仓库 Release 或静态服务器）；私有仓库资产无法匿名下载。
+2. 修改 `src/shared/updater/release-channel.ts`、`updater-setup.ts`、`updater-prerelease-feed.ts`、`updater-release-readiness.ts` 里的 11 处 `stablyai/orca` 仓库/URL。
+3. 把 `CODEBUDDY_UPDATES_DISABLED` 改为 `false`。
+4. 重新打包并验证跨版本升级。
+
 ## 目录
 
 ```text
 .github/workflows/win64-release.yml   构建与发布流程
-patches/codebuddy-win64.patch         产品定制补丁（14 个文件）
+patches/codebuddy-win64.patch         产品定制补丁（17 个文件）
 overlay/resources/win32/bin/          新增文件（codebuddy.cmd）
 scripts/set-package-bin.mjs           注入 bin.codebuddy
 scripts/verify-win64.ps1              产物验收

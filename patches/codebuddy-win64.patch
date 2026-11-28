@@ -1,5 +1,5 @@
 diff --git a/config/electron-builder.config.cjs b/config/electron-builder.config.cjs
-index a5c3a3c20b9..9721368e8ce 100644
+index a5c3a3c20b9..2eb5c5a19a2 100644
 --- a/config/electron-builder.config.cjs
 +++ b/config/electron-builder.config.cjs
 @@ -135,6 +135,12 @@ const devChannelRepo = isHourlyChannel
@@ -33,16 +33,25 @@ index a5c3a3c20b9..9721368e8ce 100644
      '!resources/win32{,/**/*}'
    ],
    // Node-mode CLI/daemon/foreign SQLite reader/serve entries cannot read asar; unpack their shared/main dependencies too.
-@@ -630,7 +636,7 @@ module.exports = {
+@@ -630,22 +636,31 @@ module.exports = {
      }
    },
    win: {
 -    executableName: 'Orca',
+-    // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
+-    // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
 +    executableName: 'Codebuddy',
-     // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
-     // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
++    // SignPath signs upstream Windows installers; Codebuddy builds stay unsigned and must skip updater signature checks.
      // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
-@@ -642,10 +648,18 @@ module.exports = {
+     signtoolOptions: {
+       sign: signWindowsUninstallerViaSignPath,
+-      ...(isWinDevChannel ? {} : { publisherName: 'SignPath Foundation' })
++      ...(isWinDevChannel || isWindowsPackagingTarget
++        ? {}
++        : { publisherName: 'SignPath Foundation' })
+     },
+-    ...(isWinDevChannel ? { verifyUpdateCodeSignature: false } : {}),
++    ...(isWinDevChannel || isWindowsPackagingTarget ? { verifyUpdateCodeSignature: false } : {}),
      extraResources: [
        ...commonExtraResources,
        ...windowsRuntimeResources,
@@ -411,6 +420,68 @@ index 2988c54d9ce..9b157b494bb 100644
        return `Orca in ${dir}`
      }
    }
+diff --git a/src/main/updater/lifecycle/updater-menu-checks.ts b/src/main/updater/lifecycle/updater-menu-checks.ts
+index 3cbe881dd0d..6aa9a5eaaf6 100644
+--- a/src/main/updater/lifecycle/updater-menu-checks.ts
++++ b/src/main/updater/lifecycle/updater-menu-checks.ts
+@@ -1,7 +1,10 @@
+ import { app } from 'electron'
+ import { isMacInstallRequested } from '../mac-install/updater-mac-install'
+ import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
+-import type { ReleaseChannel } from '../../../shared/updater/release-channel'
++import {
++  CODEBUDDY_UPDATES_DISABLED,
++  type ReleaseChannel
++} from '../../../shared/updater/release-channel'
+ import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+ import { managesUpdates } from '../releases/updater-release-policy'
+ import { UpdaterScheduling } from './updater-scheduling'
+@@ -9,6 +12,13 @@ import { isPendingTeamRestart } from './updater-state'
+ 
+ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
+   protected checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
++    if (CODEBUDDY_UPDATES_DISABLED) {
++      this.sendStatus({
++        state: 'error',
++        message: 'Updates are disabled in this Codebuddy build.'
++      })
++      return
++    }
+     if (
+       this.pendingQuitAndInstallTimer ||
+       this.quitAndInstallInProgress ||
+diff --git a/src/main/updater/lifecycle/updater-scheduling.ts b/src/main/updater/lifecycle/updater-scheduling.ts
+index 60ec99e5b1d..50c79755350 100644
+--- a/src/main/updater/lifecycle/updater-scheduling.ts
++++ b/src/main/updater/lifecycle/updater-scheduling.ts
+@@ -10,6 +10,7 @@ import {
+ } from './updater-state'
+ import { UpdaterCheckFailure } from './updater-check-failure'
+ import { getDelayedUpdateWakeDelayMs } from '../releases/updater-release-delay'
++import { CODEBUDDY_UPDATES_DISABLED } from '../../../shared/updater/release-channel'
+ 
+ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
+   protected getAutomaticRetryInterval(): number {
+@@ -17,6 +18,9 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
+   }
+ 
+   protected scheduleAutomaticUpdateCheck(delayMs: number): void {
++    if (CODEBUDDY_UPDATES_DISABLED) {
++      return
++    }
+     let effectiveDelayMs = delayMs
+     // The retry constant identifies all retry-cadence callers, keeping backoff centralized.
+     if (delayMs === AUTO_UPDATE_RETRY_INTERVAL_MS) {
+@@ -50,6 +54,9 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
+   protected runBackgroundUpdateCheck(
+     nudgeId: string | null = this.getPersistedPendingUpdateNudgeId()
+   ): boolean {
++    if (CODEBUDDY_UPDATES_DISABLED) {
++      return false
++    }
+     if (
+       this.pendingQuitAndInstallTimer ||
+       this.quitAndInstallInProgress ||
 diff --git a/src/main/updater/lifecycle/windows-update-install-directory.ts b/src/main/updater/lifecycle/windows-update-install-directory.ts
 index 6cc57188778..d5398e5cd9f 100644
 --- a/src/main/updater/lifecycle/windows-update-install-directory.ts
@@ -443,3 +514,25 @@ index 6cc57188778..d5398e5cd9f 100644
        return false
      }
      return entries.every((entry) =>
+diff --git a/src/shared/updater/release-channel.ts b/src/shared/updater/release-channel.ts
+index 742f175a5b3..a0dd9e0c982 100644
+--- a/src/shared/updater/release-channel.ts
++++ b/src/shared/updater/release-channel.ts
+@@ -2,13 +2,10 @@ import { compareAppVersions, isValidAppVersion } from '../app-lifecycle/identity
+ 
+ export type ReleaseChannel = 'stable' | 'rc' | 'hourly' | 'daily' | 'adhoc'
+ 
+-export const RELEASE_CHANNELS: readonly ReleaseChannel[] = [
+-  'stable',
+-  'rc',
+-  'hourly',
+-  'daily',
+-  'adhoc'
+-]
++/** Codebuddy Windows builds are unsigned and have no public update feed yet. */
++export const CODEBUDDY_UPDATES_DISABLED = true
++
++export const RELEASE_CHANNELS: readonly ReleaseChannel[] = ['stable']
+ 
+ export const RELEASE_CHANNEL_LABELS: Readonly<Record<ReleaseChannel, string>> = {
+   stable: 'Stable',

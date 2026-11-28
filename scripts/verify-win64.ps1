@@ -1,6 +1,7 @@
 param(
   [string]$DistDir = 'dist',
-  [string]$PackageJson = 'package.json'
+  [string]$PackageJson = 'package.json',
+  [string]$SourceRoot = '.'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,6 +60,30 @@ foreach ($name in $requiredShims) {
   if (-not (Test-Path -LiteralPath (Join-Path $binDir $name))) {
     Fail "missing CLI shim: $name"
   }
+}
+
+$mainBundleDir = Join-Path $SourceRoot 'out/main'
+$disabledMarker = 'Updates are disabled in this Codebuddy build.'
+$markerFile = Get-ChildItem -LiteralPath $mainBundleDir -Filter '*.js' -Recurse |
+  Where-Object {
+    Select-String -LiteralPath $_.FullName -Pattern $disabledMarker -SimpleMatch -Quiet
+  } |
+  Select-Object -First 1
+if (-not $markerFile) {
+  Fail "updater-disabled marker missing from $mainBundleDir"
+}
+
+$appUpdate = Join-Path $DistDir 'win-unpacked/resources/app-update.yml'
+if (Test-Path -LiteralPath $appUpdate) {
+  $appUpdateText = Get-Content -LiteralPath $appUpdate -Raw
+  if ($appUpdateText -match '(?m)^publisherName:') {
+    Fail 'app-update.yml still pins publisherName'
+  }
+  if ($appUpdateText -notmatch 'verifyUpdateCodeSignature:\s*false') {
+    Write-Warning 'verifyUpdateCodeSignature is not present in app-update.yml'
+  }
+  Write-Host '[verify-win64] app-update.yml:'
+  $appUpdateText.TrimEnd().Split("`n") | ForEach-Object { Write-Host "  $_" }
 }
 
 $installerSize = (Get-Item -LiteralPath $installer).Length
