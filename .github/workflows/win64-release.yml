@@ -180,6 +180,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      issues: write
     steps:
       - name: Download installer
         uses: actions/download-artifact@v4
@@ -210,3 +211,47 @@ jobs:
           Unsigned Windows x64 installer built from the upstream release tag with the Codebuddy customization patch.
 
           SHA256: \`${sha256}\`"
+
+      - name: Close resolved failure issues
+        if: success()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.detect.outputs.tag }}
+        run: |
+          set -euo pipefail
+          for number in $(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "Win64 build failed for $TAG in:title" --json number --jq '.[].number'); do
+            gh issue close "$number" --repo "$GITHUB_REPOSITORY" \
+              --comment "Resolved by a successful build: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          done
+
+  notify-failure:
+    needs: [detect, build, publish]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update a failure issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.detect.outputs.tag || 'unknown' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DETECT_RESULT: ${{ needs.detect.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+        run: |
+          set -euo pipefail
+          title="[CI] Win64 build failed for ${TAG}"
+          body="$(printf 'Run: %s\n\nJob results:\n- detect: %s\n- build: %s\n- publish: %s\n' \
+            "$RUN_URL" "$DETECT_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT")"
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "Win64 build failed for $TAG in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
