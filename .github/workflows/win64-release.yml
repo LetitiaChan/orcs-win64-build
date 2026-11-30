@@ -90,7 +90,22 @@ jobs:
         run: |
           set -euo pipefail
           cd source
-          git apply --verbose ../patches/codebuddy-win64.patch
+          if ! git apply --verbose ../patches/codebuddy-win64.patch; then
+            base="$(tr -d '[:space:]' < ../patches/codebuddy-win64.base)"
+            if [[ ! "$base" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Patch failed and patches/codebuddy-win64.base is not a release tag: '$base'"
+              exit 1
+            fi
+            echo "::warning::Patch did not apply cleanly; retrying with a 3-way merge against $base"
+            # 3-way needs the patch's pre-image blobs; FETCH_HEAD is enough, no local ref needed.
+            git fetch --depth 1 origin "refs/tags/$base"
+            git apply --3way --verbose ../patches/codebuddy-win64.patch
+            {
+              echo '### Patch applied with a 3-way merge'
+              echo ''
+              echo "Plain apply failed against ${{ needs.detect.outputs.tag }}; refresh \`patches/codebuddy-win64.patch\` and \`patches/codebuddy-win64.base\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
           cp ../overlay/resources/win32/bin/codebuddy.cmd resources/win32/bin/codebuddy.cmd
           node ../scripts/set-package-bin.mjs package.json
 

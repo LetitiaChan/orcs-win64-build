@@ -26,13 +26,20 @@ gh workflow run win64-release.yml -f tag=v1.4.281
 
 ## 维护补丁
 
-`patches/codebuddy-win64.patch` 要基于**当前要构建的上游 Release tag** 生成，不要基于 `main`：CI 打补丁的对象是 tag，`main` 与 tag 可能相隔数百个提交。上游文件变化导致补丁打不上时，构建会**显式失败**，需要：
+`patches/codebuddy-win64.patch` 要基于**当前要构建的上游 Release tag** 生成，不要基于 `main`：CI 打补丁的对象是 tag，`main` 与 tag 可能相隔数百个提交。补丁只保留会影响产物的改动，纯注释改动不要放进来（它们会随上游措辞变化而失效）。
 
-1. 在本地把补丁 rebase/重新应用到新的 tag；
-2. 重新生成 `patches/codebuddy-win64.patch`；
+CI 先严格 `git apply`；失败时读取 `patches/codebuddy-win64.base`（补丁基线 tag），拉取该 tag 的原始文件后改用 `git apply --3way` 做三方合并：
+
+- 只是上下文漂移 → 自动合并，构建继续，并在 run summary 里提示刷新补丁；
+- 真正改到同一处 → 仍然显式失败，不会静默产出错误包。
+
+上游文件变化导致补丁打不上时，需要：
+
+1. 在本地把补丁重放到新 tag（`git apply --reject` 后手工修正 `.rej`，或直接 `git apply --3way`）；
+2. 重新生成 `patches/codebuddy-win64.patch`，并把 `patches/codebuddy-win64.base` 更新为新 tag；
 3. 提交并推送本仓库。
 
-不要自动解决冲突。
+不要自动解决冲突（3-way 只合并互不重叠的改动）。
 
 ## 已知风险
 
@@ -49,6 +56,9 @@ gh workflow run win64-release.yml -f tag=v1.4.281
 - 首次运行在打补丁步骤失败：Windows runner 默认 `core.autocrlf=true`，上游源码被 checkout 成 CRLF；已通过关闭 autocrlf + `.gitattributes` 锁定 LF 修复。
 - 幂等已验证：Release 已存在时再次触发，`detect` 成功、`build`/`publish` 跳过。
 - **2026-11-30，v1.4.283/1.4.284**：打补丁失败。补丁基于 11-28 的 `main` 生成，与 tag 相隔 431 个提交；`config/electron-builder.config.cjs`（`devChannelRepo` 折叠为单行）和 `src/shared/updater/release-channel.ts`（移除 `daily`、数组折叠为单行）上下文失效。已在 **v1.4.284** 上重放补丁、修正冲突并重新生成。
+- **2026-11-30，v1.4.284**：补丁重建后构建成功（run 46445225368）。
+  - 安装包 `203,782,090` 字节，SHA256 `a873c9b49b76a6f1d5487d6c1bac08145cd42030132915eff4e93c4db62fdaf2`。
+  - 补丁精简为 **16 个文件**（移除纯注释 hunk），新增 `patches/codebuddy-win64.base` 与 3-way 兜底。
 
 ## 自动更新
 
@@ -67,7 +77,8 @@ gh workflow run win64-release.yml -f tag=v1.4.281
 
 ```text
 .github/workflows/win64-release.yml   构建与发布流程
-patches/codebuddy-win64.patch         产品定制补丁（19 个文件）
+patches/codebuddy-win64.patch         产品定制补丁（16 个文件）
+patches/codebuddy-win64.base          补丁基线 tag（3-way 兜底用）
 overlay/resources/win32/bin/          新增文件（codebuddy.cmd）
 scripts/set-package-bin.mjs           注入 bin.codebuddy
 scripts/verify-win64.ps1              产物验收
