@@ -66,7 +66,7 @@ gh workflow run win64-release.yml -f tag=v1.4.281
 
 ```text
 .github/workflows/win64-release.yml   构建与发布流程
-patches/codebuddy-win64.patch         产品定制补丁（17 个文件）
+patches/codebuddy-win64.patch         产品定制补丁（19 个文件）
 overlay/resources/win32/bin/          新增文件（codebuddy.cmd）
 scripts/set-package-bin.mjs           注入 bin.codebuddy
 scripts/verify-win64.ps1              产物验收

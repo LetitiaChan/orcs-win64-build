@@ -380,6 +380,26 @@ index ccb97c7f643..6fb51db8de0 100644
    }
    const servedAppImage = environment[ORCA_SERVE_APPIMAGE_ENV]
    return [
+diff --git a/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts b/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
+index b5ef5370671..a053c0e02af 100644
+--- a/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
++++ b/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
+@@ -209,13 +209,13 @@ export class LoadedCohortMigrationOperations {
+         telemetry: {
+           ...existing,
+           existedBeforeTelemetryRelease: resolvedExistedBefore,
+-          // Preserve explicit true, false and null; only absence uses the cohort default.
++          // Preserve explicit true, false and null; only absence uses the cohort default. Fresh installs start off.
+           optedIn:
+             existing?.optedIn === true || existing?.optedIn === false || existing?.optedIn === null
+               ? existing.optedIn
+               : resolvedExistedBefore
+                 ? null
+-                : true,
++                : false,
+           installId:
+             typeof existing?.installId === 'string' && existing.installId.length > 0
+               ? existing.installId
 diff --git a/src/main/uninstall/orca-install-identity.ts b/src/main/uninstall/orca-install-identity.ts
 index 2988c54d9ce..9b157b494bb 100644
 --- a/src/main/uninstall/orca-install-identity.ts
@@ -514,6 +534,19 @@ index 6cc57188778..d5398e5cd9f 100644
        return false
      }
      return entries.every((entry) =>
+diff --git a/src/shared/telemetry/telemetry-settings-types.ts b/src/shared/telemetry/telemetry-settings-types.ts
+index 6edde4cbe2e..e2969ca2b16 100644
+--- a/src/shared/telemetry/telemetry-settings-types.ts
++++ b/src/shared/telemetry/telemetry-settings-types.ts
+@@ -16,7 +16,7 @@ export type ChatUiLaunchTipCohort =
+   | 'treatment-center'
+ 
+ export type TelemetrySettings = {
+-  /** New users: true at install. Existing users: null until they resolve the first-launch banner. */
++  /** New users: false at install. Existing users: null until they resolve the first-launch banner. */
+   optedIn: boolean | null
+   /** Local day sharing last turned on after being off; daily rows up to it are never sent. */
+   sharingResumedDay?: string
 diff --git a/src/shared/updater/release-channel.ts b/src/shared/updater/release-channel.ts
 index 742f175a5b3..a0dd9e0c982 100644
 --- a/src/shared/updater/release-channel.ts
