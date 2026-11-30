@@ -26,7 +26,7 @@ gh workflow run win64-release.yml -f tag=v1.4.281
 
 ## 维护补丁
 
-`patches/codebuddy-win64.patch` 是基于上游 `main` 生成的产品定制补丁。上游文件变化导致补丁打不上时，构建会**显式失败**，需要：
+`patches/codebuddy-win64.patch` 要基于**当前要构建的上游 Release tag** 生成，不要基于 `main`：CI 打补丁的对象是 tag，`main` 与 tag 可能相隔数百个提交。上游文件变化导致补丁打不上时，构建会**显式失败**，需要：
 
 1. 在本地把补丁 rebase/重新应用到新的 tag；
 2. 重新生成 `patches/codebuddy-win64.patch`；
@@ -48,6 +48,7 @@ gh workflow run win64-release.yml -f tag=v1.4.281
   - Release：<https://github.com/LetitiaChan/codebuddy-win64-build/releases/tag/v1.4.281>
 - 首次运行在打补丁步骤失败：Windows runner 默认 `core.autocrlf=true`，上游源码被 checkout 成 CRLF；已通过关闭 autocrlf + `.gitattributes` 锁定 LF 修复。
 - 幂等已验证：Release 已存在时再次触发，`detect` 成功、`build`/`publish` 跳过。
+- **2026-11-30，v1.4.283/1.4.284**：打补丁失败。补丁基于 11-28 的 `main` 生成，与 tag 相隔 431 个提交；`config/electron-builder.config.cjs`（`devChannelRepo` 折叠为单行）和 `src/shared/updater/release-channel.ts`（移除 `daily`、数组折叠为单行）上下文失效。已在 **v1.4.284** 上重放补丁、修正冲突并重新生成。
 
 ## 自动更新
 

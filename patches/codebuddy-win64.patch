@@ -1,10 +1,10 @@
 diff --git a/config/electron-builder.config.cjs b/config/electron-builder.config.cjs
-index a5c3a3c20b9..2eb5c5a19a2 100644
+index 20edf6e3ad2..42987248c6b 100644
 --- a/config/electron-builder.config.cjs
 +++ b/config/electron-builder.config.cjs
-@@ -135,6 +135,12 @@ const devChannelRepo = isHourlyChannel
-       ? 'orca-adhoc'
-       : null
+@@ -139,6 +139,12 @@ const devChannelBuildVersion = isHourlyChannel
+ // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
+ const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
  const appId = 'com.stablyai.orca'
 +// Keep macOS bundle/Cask identity and Linux package names on Orca; only the Windows package is Codebuddy.
 +const requestedTargets = process.argv.filter((arg) => /^--(?:win|mac|linux)(?:=|$)/u.test(arg))
@@ -15,7 +15,7 @@ index a5c3a3c20b9..2eb5c5a19a2 100644
  const featureWallResources = {
    from: 'resources/onboarding/feature-wall',
    to: 'onboarding/feature-wall'
-@@ -272,7 +278,7 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
+@@ -279,7 +285,7 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
  /** @type {import('electron-builder').Configuration} */
  module.exports = {
    appId,
@@ -24,16 +24,16 @@ index a5c3a3c20b9..2eb5c5a19a2 100644
    protocols: [{ name: 'Orca', schemes: ['orca'] }],
    toolsets: { appimage: '1.0.3' },
    ...(devChannelBuildVersion
-@@ -345,7 +351,7 @@ module.exports = {
+@@ -357,7 +363,7 @@ module.exports = {
      '!resources/plugins/launch/**',
-     // afterPack copies the target's speech engine to resources/node_modules; asar would duplicate it and ship other variants.
-     '!node_modules/{transcribe-cpp,@transcribe-cpp,koffi,@koromix}{,/**/*}',
+     // extraResources/afterPack copy pruned runtime deps to resources/node_modules; exclude node_modules from app.asar so CI does not duplicate unpruned deps.
+     '!node_modules{,/**/*}',
 -    // CLI shim belongs beside resources/bin/orca.exe; unpacking source creates a second .cmd without its executable (#7351).
 +    // CLI shims belong beside resources/bin/codebuddy.exe and resources/bin/orca.exe; unpacking source creates a second .cmd without its executable (#7351).
-     '!resources/win32{,/**/*}'
-   ],
-   // Node-mode CLI/daemon/foreign SQLite reader/serve entries cannot read asar; unpack their shared/main dependencies too.
-@@ -630,22 +636,31 @@ module.exports = {
+     '!resources/win32{,/**/*}',
+     // Platform CLI launchers/scripts and ripgrep licenses ship via extraResources, not app.asar.
+     '!resources/darwin{,/**/*}',
+@@ -671,22 +677,31 @@ module.exports = {
      }
    },
    win: {
@@ -71,7 +71,7 @@ index a5c3a3c20b9..2eb5c5a19a2 100644
          from: 'native/windows-cli-launcher/.build/orca.exe',
          to: 'bin/orca.exe'
 diff --git a/config/nsis/orca-installer-hooks.nsh b/config/nsis/orca-installer-hooks.nsh
-index 542c4382765..fa0a42ae8d8 100644
+index a77a3714e32..72eb9dca1d8 100644
 --- a/config/nsis/orca-installer-hooks.nsh
 +++ b/config/nsis/orca-installer-hooks.nsh
 @@ -126,6 +126,9 @@
@@ -381,10 +381,10 @@ index ccb97c7f643..6fb51db8de0 100644
    const servedAppImage = environment[ORCA_SERVE_APPIMAGE_ENV]
    return [
 diff --git a/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts b/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
-index b5ef5370671..a053c0e02af 100644
+index 794a6c55008..e7f13483aa7 100644
 --- a/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
 +++ b/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
-@@ -209,13 +209,13 @@ export class LoadedCohortMigrationOperations {
+@@ -258,13 +258,13 @@ export class LoadedCohortMigrationOperations {
          telemetry: {
            ...existing,
            existedBeforeTelemetryRelease: resolvedExistedBefore,
@@ -548,20 +548,14 @@ index 6edde4cbe2e..e2969ca2b16 100644
    /** Local day sharing last turned on after being off; daily rows up to it are never sent. */
    sharingResumedDay?: string
 diff --git a/src/shared/updater/release-channel.ts b/src/shared/updater/release-channel.ts
-index 742f175a5b3..a0dd9e0c982 100644
+index 3353c8fe2fb..7cebaa41e15 100644
 --- a/src/shared/updater/release-channel.ts
 +++ b/src/shared/updater/release-channel.ts
-@@ -2,13 +2,10 @@ import { compareAppVersions, isValidAppVersion } from '../app-lifecycle/identity
+@@ -2,7 +2,10 @@ import { compareAppVersions, isValidAppVersion } from '../app-lifecycle/identity
  
- export type ReleaseChannel = 'stable' | 'rc' | 'hourly' | 'daily' | 'adhoc'
+ export type ReleaseChannel = 'stable' | 'rc' | 'hourly' | 'adhoc'
  
--export const RELEASE_CHANNELS: readonly ReleaseChannel[] = [
--  'stable',
--  'rc',
--  'hourly',
--  'daily',
--  'adhoc'
--]
+-export const RELEASE_CHANNELS: readonly ReleaseChannel[] = ['stable', 'rc', 'hourly', 'adhoc']
 +/** Codebuddy Windows builds are unsigned and have no public update feed yet. */
 +export const CODEBUDDY_UPDATES_DISABLED = true
 +
