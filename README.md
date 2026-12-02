@@ -77,7 +77,7 @@ CI 先严格 `git apply`；失败时读取 `patches/codebuddy-win64.base`（补�
 
 ```text
 .github/workflows/win64-release.yml   构建与发布流程
-patches/codebuddy-win64.patch         产品定制补丁（16 个文件）
+patches/codebuddy-win64.patch         产品定制补丁（22 个文件，含应用图标）
 patches/codebuddy-win64.base          补丁基线 tag（3-way 兜底用）
 overlay/resources/win32/bin/          新增文件（codebuddy.cmd）
 scripts/set-package-bin.mjs           注入 bin.codebuddy
