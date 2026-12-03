@@ -63,14 +63,18 @@ foreach ($name in $requiredShims) {
 }
 
 $mainBundleDir = Join-Path $SourceRoot 'out/main'
-$disabledMarker = 'Updates are disabled in this Orcs build.'
+# The updater must point at the public Orcs feed, not upstream Orca.
+$feedMarker = 'LetitiaChan/orcs-win64-build'
 $markerFile = Get-ChildItem -LiteralPath $mainBundleDir -Filter '*.js' -Recurse |
   Where-Object {
-    Select-String -LiteralPath $_.FullName -Pattern $disabledMarker -SimpleMatch -Quiet
+    Select-String -LiteralPath $_.FullName -Pattern $feedMarker -SimpleMatch -Quiet
   } |
   Select-Object -First 1
 if (-not $markerFile) {
-  Fail "updater-disabled marker missing from $mainBundleDir"
+  Fail "Orcs update feed ($feedMarker) missing from $mainBundleDir"
+}
+if (Select-String -LiteralPath $markerFile.FullName -Pattern 'stablyai/orca/releases/latest/download' -SimpleMatch -Quiet) {
+  Fail "updater still points at the upstream Orca feed in $($markerFile.FullName)"
 }
 
 $appUpdate = Join-Path $DistDir 'win-unpacked/resources/app-update.yml'

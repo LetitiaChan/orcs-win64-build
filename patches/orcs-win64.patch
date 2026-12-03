@@ -1,5 +1,5 @@
 diff --git a/config/electron-builder.config.cjs b/config/electron-builder.config.cjs
-index 5b7942c45ed..139cf6dab0d 100644
+index 5b7942c45ed..e750ad32574 100644
 --- a/config/electron-builder.config.cjs
 +++ b/config/electron-builder.config.cjs
 @@ -150,6 +150,12 @@ const devChannelBuildVersion = isHourlyChannel
@@ -61,6 +61,18 @@ index 5b7942c45ed..139cf6dab0d 100644
        {
          from: 'native/windows-cli-launcher/.build/orca.exe',
          to: 'bin/orca.exe'
+@@ -1008,8 +1023,9 @@ module.exports = {
+   npmRebuild: true,
+   publish: {
+     provider: 'github',
+-    owner: 'stablyai',
+-    repo: devChannelRepo ?? 'orca',
++    // Orcs Windows builds publish to the CI build repo; macOS/Linux legs keep upstream.
++    owner: isWindowsPackagingTarget ? 'LetitiaChan' : 'stablyai',
++    repo: isWindowsPackagingTarget ? 'orcs-win64-build' : (devChannelRepo ?? 'orca'),
+     // Keep main-repo releases draft until release-cut verifies all assets; early --publish always would expose missing Windows installers.
+     releaseType: devChannelRepo ? 'prerelease' : 'draft',
+     ...getWindowsUpdateChannelPublishOptions()
 diff --git a/config/nsis/orca-installer-hooks.nsh b/config/nsis/orca-installer-hooks.nsh
 index a77a3714e32..545e0dde2fd 100644
 --- a/config/nsis/orca-installer-hooks.nsh
@@ -33321,6 +33333,30 @@ index f927cb8bcea..03f05a20c37 100644
      if (!this.areBackgroundUpdateChecksEnabled()) {
        return false
      }
+diff --git a/src/main/updater/lifecycle/updater-setup.ts b/src/main/updater/lifecycle/updater-setup.ts
+index ddf129ad9aa..60871824b14 100644
+--- a/src/main/updater/lifecycle/updater-setup.ts
++++ b/src/main/updater/lifecycle/updater-setup.ts
+@@ -35,7 +35,7 @@ import type {
+   UpdateInstallMode,
+   UpdateInstallTrigger
+ } from './updater-state'
+-import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
++import { getLatestReleaseFeedOptions } from '../updater-generic-feed-options'
+ 
+ export type UpdaterSetupOptions = {
+   getMainWindow?: () => BrowserWindow | null
+@@ -215,9 +215,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
+ 
+     // Security: never re-add a verifyUpdateCodeSignature override — a no-op disables electron-updater's built-in Authenticode check and accepts any installer.
+     if (this.activeUpdateSource === 'release') {
+-      autoUpdater.setFeedURL(
+-        getGenericUpdateFeedOptions('https://github.com/stablyai/orca/releases/latest/download')
+-      )
++      autoUpdater.setFeedURL(getLatestReleaseFeedOptions())
+     }
+     if (this.autoUpdaterInitialized) {
+       return
 diff --git a/src/main/updater/lifecycle/windows-update-install-directory.ts b/src/main/updater/lifecycle/windows-update-install-directory.ts
 index 6cc57188778..6ff99a8b404 100644
 --- a/src/main/updater/lifecycle/windows-update-install-directory.ts
@@ -33358,8 +33394,129 @@ index 6cc57188778..6ff99a8b404 100644
        return false
      }
      return entries.every((entry) =>
+diff --git a/src/main/updater/releases/updater-prerelease-feed.ts b/src/main/updater/releases/updater-prerelease-feed.ts
+index 813a0bcf606..dc44dffd90b 100644
+--- a/src/main/updater/releases/updater-prerelease-feed.ts
++++ b/src/main/updater/releases/updater-prerelease-feed.ts
+@@ -11,9 +11,14 @@ import {
+   type ReleaseDelayResult
+ } from './updater-release-delay'
+ import { listMainRepoReleaseBuildsUntil } from './updater-release-builds'
+-import type { ReleaseBuild } from '../../../shared/updater/release-channel'
++import {
++  MAIN_RELEASE_REPO,
++  isOrcsReleaseTag,
++  type ReleaseBuild
++} from '../../../shared/updater/release-channel'
+ 
+-const ATOM_FEED_URL = 'https://github.com/stablyai/orca/releases.atom'
++const REPO_PATH = MAIN_RELEASE_REPO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
++const ATOM_FEED_URL = `https://github.com/${MAIN_RELEASE_REPO}/releases.atom`
+ const MAX_MANIFEST_PROBE_CANDIDATES = 6
+ // Releases past the feed don't change and newer ones come from Atom, so a list that settled the delay stays accurate.
+ const OLDER_RELEASES_TTL_MS = 6 * 60 * 60 * 1000
+@@ -25,11 +30,14 @@ let olderReleasesCache: {
+ 
+ // Atom includes stable and prerelease tags without channel filtering.
+ const ENTRY_RE = /<entry>([\s\S]*?)<\/entry>/g
+-const TAG_HREF_RE = /href="https:\/\/github\.com\/stablyai\/orca\/releases\/tag\/([^"]+)"/
++const TAG_HREF_RE = new RegExp(
++  `href="https:\\/\\/github\\.com\\/${REPO_PATH}\\/releases\\/tag\\/([^"]+)"`
++)
+ const ENTRY_UPDATED_RE = /<updated>([^<]+)<\/updated>/
+ 
++/** `orcs-v1.4.287` → `1.4.287`; upstream `v1.4.287` → `1.4.287`. */
+ export function normalizeTagToVersion(tag: string): string {
+-  return tag.replace(/^v/i, '')
++  return tag.replace(/^orcs-/i, '').replace(/^v/i, '')
+ }
+ 
+ type ReleaseFeedTag = DatedReleaseTag
+@@ -57,7 +65,8 @@ async function fetchReleaseFeedTags(): Promise<ReleaseFeedTag[] | null> {
+ 
+     for (const entry of body.matchAll(ENTRY_RE)) {
+       const tag = entry[1].match(TAG_HREF_RE)?.[1]
+-      if (!tag) {
++      // Older upstream-style releases in this repo would install the old brand.
++      if (!tag || !isOrcsReleaseTag(tag)) {
+         continue
+       }
+       const version = normalizeTagToVersion(tag)
+diff --git a/src/main/updater/releases/updater-release-builds.ts b/src/main/updater/releases/updater-release-builds.ts
+index 8c022fb5c88..98cbcb68ebf 100644
+--- a/src/main/updater/releases/updater-release-builds.ts
++++ b/src/main/updater/releases/updater-release-builds.ts
+@@ -4,6 +4,7 @@ import {
+   getReleaseRepoForChannel,
+   getVersionChannel,
+   hasInstallableArtifactForPlatform,
++  isOrcsReleaseTag,
+   normalizeTagToVersion,
+   sortReleaseBuildsNewestFirst,
+   type ReleaseBuild,
+@@ -141,7 +142,8 @@ function parseReleaseEntry(
+   const tag = entry.tag_name
+   const version = normalizeTagToVersion(tag)
+   const channel = getVersionChannel(version)
+-  if (!isValidVersion(version) || !channel) {
++  // Legacy tags in the CI repo carry the old brand; never offer them as an update.
++  if (!isValidVersion(version) || !channel || !isOrcsReleaseTag(tag)) {
+     return null
+   }
+   // Platform release legs publish independently; offer only artifacts that actually exist.
+diff --git a/src/main/updater/releases/updater-release-readiness.ts b/src/main/updater/releases/updater-release-readiness.ts
+index 8e17e63cda2..c4781db3403 100644
+--- a/src/main/updater/releases/updater-release-readiness.ts
++++ b/src/main/updater/releases/updater-release-readiness.ts
+@@ -1,10 +1,10 @@
+ import { net } from 'electron'
+ import { parse } from 'yaml'
+-import { WINDOWS_ARM64_UPDATE_CHANNEL } from '../../../shared/updater/release-channel'
++import { MAIN_RELEASE_REPO, WINDOWS_ARM64_UPDATE_CHANNEL } from '../../../shared/updater/release-channel'
+ import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
+ import { isWindowsArm64 } from '../../windows-arm64'
+ 
+-const RELEASES_DOWNLOAD_BASE = 'https://github.com/stablyai/orca/releases/download'
++const RELEASES_DOWNLOAD_BASE = `https://github.com/${MAIN_RELEASE_REPO}/releases/download`
+ export const FETCH_TIMEOUT_MS = 5000
+ 
+ export function getReleaseDownloadUrl(tag: string): string {
+@@ -115,7 +115,7 @@ async function getReleaseAssetReadiness(tag: string, assetName: string): Promise
+   const isGitHubReleaseAsset =
+     process.platform === 'win32' &&
+     (isRelativeAsset ||
+-      /^https:\/\/github\.com\/stablyai\/orca\/releases\/download\//i.test(assetName))
++      assetName.startsWith(`https://github.com/${MAIN_RELEASE_REPO}/releases/download/`))
+   const assetUrl = isRelativeAsset
+     ? getReleaseAssetUrl(tag, assetName.split('/').findLast(Boolean) ?? assetName)
+     : assetName
+diff --git a/src/main/updater/updater-generic-feed-options.ts b/src/main/updater/updater-generic-feed-options.ts
+index a62cd38eac6..98f765c3ff7 100644
+--- a/src/main/updater/updater-generic-feed-options.ts
++++ b/src/main/updater/updater-generic-feed-options.ts
+@@ -1,11 +1,19 @@
+-import { WINDOWS_ARM64_UPDATE_CHANNEL } from '../../shared/updater/release-channel'
++import { MAIN_RELEASE_REPO, WINDOWS_ARM64_UPDATE_CHANNEL } from '../../shared/updater/release-channel'
+ import { isWindowsArm64 } from '../windows-arm64'
+ 
+ type GenericUpdateFeedOptions = { provider: 'generic'; url: string; channel?: string }
+ 
++/** Newest published release in the update repo; `latest.yml` and the installer both hang off it. */
++export const LATEST_RELEASE_FEED_URL = `https://github.com/${MAIN_RELEASE_REPO}/releases/latest/download`
++
+ /** electron-updater reads `latest.yml` on every Windows arch; native ARM64 must read its own manifest. */
+ export function getGenericUpdateFeedOptions(url: string): GenericUpdateFeedOptions {
+   return isWindowsArm64()
+     ? { provider: 'generic', url, channel: WINDOWS_ARM64_UPDATE_CHANNEL }
+     : { provider: 'generic', url }
+ }
++
++/** Feed for the newest published release, sharing the ARM64 manifest channel rule. */
++export function getLatestReleaseFeedOptions(): GenericUpdateFeedOptions {
++  return getGenericUpdateFeedOptions(LATEST_RELEASE_FEED_URL)
++}
 diff --git a/src/shared/updater/release-channel.ts b/src/shared/updater/release-channel.ts
-index 3353c8fe2fb..69b621315fd 100644
+index 3353c8fe2fb..b4f9a1fefe8 100644
 --- a/src/shared/updater/release-channel.ts
 +++ b/src/shared/updater/release-channel.ts
 @@ -2,7 +2,10 @@ import { compareAppVersions, isValidAppVersion } from '../app-lifecycle/identity
@@ -33367,10 +33524,49 @@ index 3353c8fe2fb..69b621315fd 100644
  export type ReleaseChannel = 'stable' | 'rc' | 'hourly' | 'adhoc'
  
 -export const RELEASE_CHANNELS: readonly ReleaseChannel[] = ['stable', 'rc', 'hourly', 'adhoc']
-+/** Orcs Windows builds are unsigned and have no public update feed yet. */
-+export const ORCS_UPDATES_DISABLED = true
++/** Orcs publishes a public update feed now, so checks are enabled. */
++export const ORCS_UPDATES_DISABLED = false
 +
 +export const RELEASE_CHANNELS: readonly ReleaseChannel[] = ['stable']
  
  export const RELEASE_CHANNEL_LABELS: Readonly<Record<ReleaseChannel, string>> = {
    stable: 'Stable',
+@@ -14,7 +17,15 @@ export const RELEASE_CHANNEL_LABELS: Readonly<Record<ReleaseChannel, string>> =
+ /** Keep dev tags out of the 10-entry main releases feed, where hourlies would evict stable/RC updates. */
+ export const HOURLY_RELEASE_REPO = 'stablyai/orca-hourly'
+ export const ADHOC_RELEASE_REPO = 'stablyai/orca-adhoc'
+-export const MAIN_RELEASE_REPO = 'stablyai/orca'
++/** Orcs Windows builds publish here; the repository is public so electron-updater can fetch anonymously. */
++export const MAIN_RELEASE_REPO = 'LetitiaChan/orcs-win64-build'
++/** Stable releases in the CI repo are tagged `orcs-v<version>`; upstream tags stay `v<version>`. */
++export const STABLE_RELEASE_TAG_PREFIX = 'orcs-v'
++
++/** Only namespaced tags are Orcs builds; older upstream-style releases must stay invisible to the updater. */
++export function isOrcsReleaseTag(tag: string): boolean {
++  return tag.toLowerCase().startsWith(STABLE_RELEASE_TAG_PREFIX)
++}
+ 
+ /** The dev channels, each published to its own repo rather than the main one. */
+ const DEDICATED_REPO_CHANNELS = ['hourly', 'adhoc'] as const
+@@ -89,8 +100,9 @@ export function getReleaseRepoForChannel(channel: ReleaseChannel): string {
+   return CHANNEL_RELEASE_REPOS[channel]
+ }
+ 
++/** `orcs-v1.4.287` → `1.4.287`; upstream `v1.4.287` → `1.4.287`. */
+ export function normalizeTagToVersion(tag: string): string {
+-  return tag.replace(/^v/i, '')
++  return tag.replace(/^orcs-/i, '').replace(/^v/i, '')
+ }
+ 
+ /** Timestamp versions prevent electron-updater treating successive builds as identical (1.4.160-hourly.202607281400). */
+@@ -162,8 +174,9 @@ export function getVersionChannel(version: string): ReleaseChannel | null {
+ export function getReleaseNotesUrlForVersion(version: string | null): string {
+   const channel = version ? getVersionChannel(version) : null
+   const repo = channel ? getReleaseRepoForChannel(channel) : MAIN_RELEASE_REPO
++  const tagPrefix = channel === 'stable' || channel === null ? STABLE_RELEASE_TAG_PREFIX : 'v'
+   return version
+-    ? `https://github.com/${repo}/releases/tag/v${normalizeTagToVersion(version)}`
++    ? `https://github.com/${repo}/releases/tag/${tagPrefix}${normalizeTagToVersion(version)}`
+     : `https://github.com/${repo}/releases`
+ }
+ 
