@@ -13,7 +13,7 @@ function Fail([string]$Message) {
 
 $installer = Join-Path $DistDir 'orca-windows-setup.exe'
 $latestYml = Join-Path $DistDir 'latest.yml'
-$appExe = Join-Path $DistDir 'win-unpacked/Codebuddy.exe'
+$appExe = Join-Path $DistDir 'win-unpacked/Orcs.exe'
 $binDir = Join-Path $DistDir 'win-unpacked/resources/bin'
 
 foreach ($path in @($installer, $latestYml, $appExe, $binDir)) {
@@ -34,22 +34,22 @@ if ($ymlVersion -ne $pkg.version) {
 
 $versionInfo = (Get-Item -LiteralPath $appExe).VersionInfo
 if ($versionInfo.FileVersion -notlike "$($pkg.version)*") {
-  Fail "Codebuddy.exe FileVersion '$($versionInfo.FileVersion)' != '$($pkg.version)'"
+  Fail "Orcs.exe FileVersion '$($versionInfo.FileVersion)' != '$($pkg.version)'"
 }
-if ($versionInfo.ProductName -ne 'Codebuddy') {
-  Fail "Codebuddy.exe ProductName '$($versionInfo.ProductName)' != 'Codebuddy'"
+if ($versionInfo.ProductName -ne 'Orcs') {
+  Fail "Orcs.exe ProductName '$($versionInfo.ProductName)' != 'Orcs'"
 }
 
 $bytes = [IO.File]::ReadAllBytes($appExe)
 $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
 $machine = [BitConverter]::ToUInt16($bytes, $peOffset + 4)
 if ($machine -ne 0x8664) {
-  Fail ("Codebuddy.exe PE machine 0x{0:X4} != 0x8664" -f $machine)
+  Fail ("Orcs.exe PE machine 0x{0:X4} != 0x8664" -f $machine)
 }
 
 $requiredShims = @(
-  'codebuddy.cmd',
-  'codebuddy.exe',
+  'orcs.cmd',
+  'orcs.exe',
   'orca.cmd',
   'orca.exe',
   'journal-file-lock.exe',
@@ -63,7 +63,7 @@ foreach ($name in $requiredShims) {
 }
 
 $mainBundleDir = Join-Path $SourceRoot 'out/main'
-$disabledMarker = 'Updates are disabled in this Codebuddy build.'
+$disabledMarker = 'Updates are disabled in this Orcs build.'
 $markerFile = Get-ChildItem -LiteralPath $mainBundleDir -Filter '*.js' -Recurse |
   Where-Object {
     Select-String -LiteralPath $_.FullName -Pattern $disabledMarker -SimpleMatch -Quiet

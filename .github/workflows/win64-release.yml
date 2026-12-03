@@ -1,7 +1,7 @@
-name: Codebuddy Win64 Release
+name: Orcs Win64 Release
 
-# Builds the Codebuddy-branded Windows x64 installer from an upstream Orca release tag.
-# State: a GitHub Release tagged with the upstream tag (for example v1.4.281) in this repo.
+# Builds the Orcs-branded Windows x64 installer from an upstream Orca release tag.
+# State: a GitHub Release tagged orcs-<upstream tag> (for example orcs-v1.4.287) in this repo.
 # Polling: every 2 hours. Manual: workflow_dispatch with an optional upstream tag.
 
 on:
@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: codebuddy-win64-release
+  group: orcs-win64-release
   cancel-in-progress: false
 
 jobs:
@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.detect.outputs.tag }}
+      release_tag: ${{ steps.detect.outputs.release_tag }}
       version: ${{ steps.detect.outputs.version }}
       should_build: ${{ steps.detect.outputs.should_build }}
     steps:
@@ -49,14 +50,17 @@ jobs:
             exit 1
           fi
           version="${tag#v}"
+          # Orcs-branded releases are namespaced so the earlier Codebuddy releases stay distinguishable.
+          release_tag="orcs-${tag}"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "should_build=false" >> "$GITHUB_OUTPUT"
-            echo "Already built $tag; nothing to do."
+            echo "Already built $release_tag; nothing to do."
           else
             echo "should_build=true" >> "$GITHUB_OUTPUT"
-            echo "Will build $tag."
+            echo "Will build $release_tag."
           fi
 
   build:
@@ -85,28 +89,28 @@ jobs:
           git -C source config core.eol lf
           git -C source checkout -f HEAD -- .
 
-      - name: Apply Codebuddy customization
+      - name: Apply Orcs customization
         shell: bash
         run: |
           set -euo pipefail
           cd source
-          if ! git apply --verbose ../patches/codebuddy-win64.patch; then
-            base="$(tr -d '[:space:]' < ../patches/codebuddy-win64.base)"
+          if ! git apply --verbose ../patches/orcs-win64.patch; then
+            base="$(tr -d '[:space:]' < ../patches/orcs-win64.base)"
             if [[ ! "$base" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "::error::Patch failed and patches/codebuddy-win64.base is not a release tag: '$base'"
+              echo "::error::Patch failed and patches/orcs-win64.base is not a release tag: '$base'"
               exit 1
             fi
             echo "::warning::Patch did not apply cleanly; retrying with a 3-way merge against $base"
             # 3-way needs the patch's pre-image blobs; FETCH_HEAD is enough, no local ref needed.
             git fetch --depth 1 origin "refs/tags/$base"
-            git apply --3way --verbose ../patches/codebuddy-win64.patch
+            git apply --3way --verbose ../patches/orcs-win64.patch
             {
               echo '### Patch applied with a 3-way merge'
               echo ''
-              echo "Plain apply failed against ${{ needs.detect.outputs.tag }}; refresh \`patches/codebuddy-win64.patch\` and \`patches/codebuddy-win64.base\`."
+              echo "Plain apply failed against ${{ needs.detect.outputs.tag }}; refresh \`patches/orcs-win64.patch\` and \`patches/orcs-win64.base\`."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
-          cp ../overlay/resources/win32/bin/codebuddy.cmd resources/win32/bin/codebuddy.cmd
+          cp ../overlay/resources/win32/bin/orcs.cmd resources/win32/bin/orcs.cmd
           node ../scripts/set-package-bin.mjs package.json
 
       - name: Setup pnpm
@@ -208,22 +212,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.detect.outputs.tag }}
+          RELEASE_TAG: ${{ needs.detect.outputs.release_tag }}
           VERSION: ${{ needs.detect.outputs.version }}
         run: |
           set -euo pipefail
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; nothing to do."
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; nothing to do."
             exit 0
           fi
           sha256="$(sha256sum artifacts/orca-windows-setup.exe | cut -d' ' -f1)"
-          gh release create "$TAG" \
+          gh release create "$RELEASE_TAG" \
             artifacts/orca-windows-setup.exe \
             artifacts/latest.yml \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Codebuddy Win64 ${VERSION}" \
+            --title "Orcs Win64 ${VERSION}" \
             --notes "Upstream: stablyai/orca ${TAG}
 
-          Unsigned Windows x64 installer built from the upstream release tag with the Codebuddy customization patch.
+          Unsigned Windows x64 installer built from the upstream release tag with the Orcs customization patch.
 
           SHA256: \`${sha256}\`"
 

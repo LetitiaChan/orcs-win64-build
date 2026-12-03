@@ -1,17 +1,17 @@
 diff --git a/config/electron-builder.config.cjs b/config/electron-builder.config.cjs
-index 5b7942c45ed..06c8d440c9b 100644
+index 5b7942c45ed..139cf6dab0d 100644
 --- a/config/electron-builder.config.cjs
 +++ b/config/electron-builder.config.cjs
 @@ -150,6 +150,12 @@ const devChannelBuildVersion = isHourlyChannel
  // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
  const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
  const appId = 'com.stablyai.orca'
-+// Keep macOS bundle/Cask identity and Linux package names on Orca; only the Windows package is Codebuddy.
++// Keep macOS bundle/Cask identity and Linux package names on Orca; only the Windows package is Orcs.
 +const requestedTargets = process.argv.filter((arg) => /^--(?:win|mac|linux)(?:=|$)/u.test(arg))
 +const isWindowsPackagingTarget =
 +  requestedTargets.some((arg) => arg.startsWith('--win')) ||
 +  (requestedTargets.length === 0 && process.platform === 'win32')
-+const productName = isWindowsPackagingTarget ? 'Codebuddy' : 'Orca'
++const productName = isWindowsPackagingTarget ? 'Orcs' : 'Orca'
  const featureWallResources = {
    from: 'resources/onboarding/feature-wall',
    to: 'onboarding/feature-wall'
@@ -31,8 +31,8 @@ index 5b7942c45ed..06c8d440c9b 100644
 -    executableName: 'Orca',
 -    // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
 -    // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
-+    executableName: 'Codebuddy',
-+    // SignPath signs upstream Windows installers; Codebuddy builds stay unsigned and must skip updater signature checks.
++    executableName: 'Orcs',
++    // SignPath signs upstream Windows installers; Orcs builds stay unsigned and must skip updater signature checks.
      // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
      signtoolOptions: {
        sign: signWindowsUninstallerViaSignPath,
@@ -47,39 +47,41 @@ index 5b7942c45ed..06c8d440c9b 100644
        ...commonExtraResources,
        ...windowsRuntimeResources,
 +      {
-+        from: 'resources/win32/bin/codebuddy.cmd',
-+        to: 'bin/codebuddy.cmd'
++        from: 'resources/win32/bin/orcs.cmd',
++        to: 'bin/orcs.cmd'
 +      },
        {
          from: 'resources/win32/bin/orca.cmd',
          to: 'bin/orca.cmd'
        },
 +      {
-+        from: 'native/windows-cli-launcher/.build/codebuddy.exe',
-+        to: 'bin/codebuddy.exe'
++        from: 'native/windows-cli-launcher/.build/orcs.exe',
++        to: 'bin/orcs.exe'
 +      },
        {
          from: 'native/windows-cli-launcher/.build/orca.exe',
          to: 'bin/orca.exe'
 diff --git a/config/nsis/orca-installer-hooks.nsh b/config/nsis/orca-installer-hooks.nsh
-index a77a3714e32..72eb9dca1d8 100644
+index a77a3714e32..545e0dde2fd 100644
 --- a/config/nsis/orca-installer-hooks.nsh
 +++ b/config/nsis/orca-installer-hooks.nsh
-@@ -126,6 +126,9 @@
+@@ -126,6 +126,11 @@
      ${endIf}
      nsExec::Exec 'taskkill /F /IM "${APP_EXECUTABLE_FILENAME}" $2'
      Pop $0
-+    ; Older builds shipped Orca.exe; kill both names while upgrading or uninstalling.
++    ; Older builds shipped Orca.exe or Codebuddy.exe; kill every name while upgrading or uninstalling.
 +    nsExec::Exec 'taskkill /F /IM "Orca.exe" $2'
++    Pop $0
++    nsExec::Exec 'taskkill /F /IM "Codebuddy.exe" $2'
 +    Pop $0
      nsExec::Exec 'taskkill /F /IM "orca-terminal-daemon.exe" $2'
      Pop $0
      ; WSL hosts: the detached wsl.exe holders and each host's server keep their distros running. Orca
 diff --git a/config/nsis/orca-other-install-check.nsh b/config/nsis/orca-other-install-check.nsh
-index 291a9824dee..80a72028769 100644
+index 291a9824dee..6fd8b3e29b2 100644
 --- a/config/nsis/orca-other-install-check.nsh
 +++ b/config/nsis/orca-other-install-check.nsh
-@@ -22,8 +22,11 @@
+@@ -22,8 +22,13 @@
          StrCpy ${OUT} "unknown"
        ${elseIf} $R5 != $INSTDIR
        ${andIf} $R5 != "$INSTDIR\"
@@ -89,12 +91,14 @@ index 291a9824dee..80a72028769 100644
 +          StrCpy ${OUT} "other"
 +        ${elseIf} ${FileExists} "$R5\Orca.exe"
 +          StrCpy ${OUT} "other"
++        ${elseIf} ${FileExists} "$R5\Codebuddy.exe"
++          StrCpy ${OUT} "other"
 +        ${endIf}
        ${endIf}
      ${elseIf} $R7 != ${ORCA_ERROR_FILE_NOT_FOUND}
        StrCpy ${OUT} "unknown"
 diff --git a/config/scripts/native-build/windows/build-windows-cli-launcher.mjs b/config/scripts/native-build/windows/build-windows-cli-launcher.mjs
-index 2899843bd74..e6b6157bfc1 100644
+index 2899843bd74..7857dc62aae 100644
 --- a/config/scripts/native-build/windows/build-windows-cli-launcher.mjs
 +++ b/config/scripts/native-build/windows/build-windows-cli-launcher.mjs
 @@ -14,25 +14,66 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
@@ -134,14 +138,14 @@ index 2899843bd74..e6b6157bfc1 100644
 +    },
 +    {
 +      binName: 'orca',
-+      label: 'Codebuddy CLI launcher',
-+      outputPath: join(dirname(output), 'codebuddy.exe'),
-+      filename: 'codebuddy.exe',
-+      productName: 'Codebuddy',
-+      fileDescription: 'Codebuddy CLI Launcher',
-+      companyName: 'Codebuddy',
-+      legalCopyright: 'Copyright (C) Codebuddy. All rights reserved.',
-+      buildSalt: 'codebuddy-cli-launcher'
++      label: 'Orcs CLI launcher',
++      outputPath: join(dirname(output), 'orcs.exe'),
++      filename: 'orcs.exe',
++      productName: 'Orcs',
++      fileDescription: 'Orcs CLI Launcher',
++      companyName: 'Orcs',
++      legalCopyright: 'Copyright (C) Orcs. All rights reserved.',
++      buildSalt: 'orcs-cli-launcher'
 +    }
 +  ]
 +  for (const build of builds) {
@@ -252,7 +256,7 @@ index eb66b08d0e8..a51ca8b307d 100644
      resource.set("InternalName", &filename);
      resource.set("OriginalFilename", &filename);
 diff --git a/native/windows-cli-launcher/src/main.rs b/native/windows-cli-launcher/src/main.rs
-index 3ea19c6a502..8d465c5598e 100644
+index 3ea19c6a502..90260a3f07a 100644
 --- a/native/windows-cli-launcher/src/main.rs
 +++ b/native/windows-cli-launcher/src/main.rs
 @@ -40,24 +40,27 @@ fn main() {
@@ -260,14 +264,14 @@ index 3ea19c6a502..8d465c5598e 100644
      let Some(resources_directory) = launcher.parent().and_then(Path::parent) else {
          fail(&format!(
 -            "Unable to locate Orca.exe next to \"{}\"",
-+            "Unable to locate Codebuddy.exe or Orca.exe next to \"{}\"",
++            "Unable to locate Orcs.exe or Orca.exe next to \"{}\"",
              launcher.display()
          ))
      };
      let Some(app_directory) = resources_directory.parent() else {
          fail(&format!(
 -            "Unable to locate Orca.exe next to \"{}\"",
-+            "Unable to locate Codebuddy.exe or Orca.exe next to \"{}\"",
++            "Unable to locate Orcs.exe or Orca.exe next to \"{}\"",
              resources_directory.display()
          ))
      };
@@ -279,13 +283,13 @@ index 3ea19c6a502..8d465c5598e 100644
 -            resources_directory.display()
 -        ));
 -    }
-+    let electron_path = ["Codebuddy.exe", "Orca.exe"]
++    let electron_path = ["Orcs.exe", "Orca.exe"]
 +        .into_iter()
 +        .map(|name| app_directory.join(name))
 +        .find(|path| path.is_file())
 +        .unwrap_or_else(|| {
 +            fail(&format!(
-+                "Unable to locate Codebuddy.exe or Orca.exe next to \"{}\"",
++                "Unable to locate Orcs.exe or Orca.exe next to \"{}\"",
 +                resources_directory.display()
 +            ))
 +        });
@@ -33138,7 +33142,7 @@ zEVpQTnGREzCs+ELxST*sWe%c8pD3*Q)Q~udsG!;l4y&))Ht<;!)g5*dSWW%%)~fhl
 j82|q?{!dT|i6yA}V6C1(D38I-rUX3JG1UI7X&?K4Y8iST
 
 diff --git a/src/main/cli/installation/cli-install-location.ts b/src/main/cli/installation/cli-install-location.ts
-index a9ddf6b191b..5d44b63a425 100644
+index a9ddf6b191b..f1aa3275294 100644
 --- a/src/main/cli/installation/cli-install-location.ts
 +++ b/src/main/cli/installation/cli-install-location.ts
 @@ -70,6 +70,9 @@ export abstract class CliInstallLocation {
@@ -33146,13 +33150,13 @@ index a9ddf6b191b..5d44b63a425 100644
        return DEV_COMMAND_NAME
      }
 +    if (this.platform === 'win32' && this.isPackaged) {
-+      return 'codebuddy'
++      return 'orcs'
 +    }
      return this.platform === 'linux' ? LINUX_CLI_COMMAND_NAME : 'orca'
    }
  
 diff --git a/src/main/cli/packaged-assets/bundled-cli-launcher-path.ts b/src/main/cli/packaged-assets/bundled-cli-launcher-path.ts
-index 5bb5eb99e6a..de4841e32fc 100644
+index 5bb5eb99e6a..8e97b0cf86e 100644
 --- a/src/main/cli/packaged-assets/bundled-cli-launcher-path.ts
 +++ b/src/main/cli/packaged-assets/bundled-cli-launcher-path.ts
 @@ -15,7 +15,7 @@ export function getBundledLauncherPath(
@@ -33160,15 +33164,15 @@ index 5bb5eb99e6a..de4841e32fc 100644
    }
    if (platform === 'win32') {
 -    return join(resourcesPath, 'bin', 'orca.exe')
-+    return join(resourcesPath, 'bin', 'codebuddy.exe')
++    return join(resourcesPath, 'bin', 'orcs.exe')
    }
    return null
  }
 diff --git a/src/main/orcad/browser-providers/orcad-browser-provider.ts b/src/main/orcad/browser-providers/orcad-browser-provider.ts
-index ccb97c7f643..6fb51db8de0 100644
+index ccb97c7f643..1412f1fbfcc 100644
 --- a/src/main/orcad/browser-providers/orcad-browser-provider.ts
 +++ b/src/main/orcad/browser-providers/orcad-browser-provider.ts
-@@ -88,12 +88,15 @@ export function installedElectronCandidates(
+@@ -88,12 +88,17 @@ export function installedElectronCandidates(
      ]
    }
    if (platform === 'win32') {
@@ -33183,8 +33187,10 @@ index ccb97c7f643..6fb51db8de0 100644
 +      environment.ProgramFiles ?? null
 +    ].filter((root): root is string => root !== null)
 +    return installParents.flatMap((parent) =>
-+      ['Codebuddy', 'Orca'].flatMap((productName) =>
-+        ['Codebuddy.exe', 'Orca.exe'].map((exeName) => joinPath(parent, productName, exeName))
++      ['Orcs', 'Codebuddy', 'Orca'].flatMap((productName) =>
++        ['Orcs.exe', 'Codebuddy.exe', 'Orca.exe'].map((exeName) =>
++          joinPath(parent, productName, exeName)
++        )
 +      )
 +    )
    }
@@ -33211,7 +33217,7 @@ index e44e6da7875..8559db8d152 100644
            onboardingAgentSurfaceCohort: validId
              ? inherited
 diff --git a/src/main/uninstall/orca-install-identity.ts b/src/main/uninstall/orca-install-identity.ts
-index 2988c54d9ce..9b157b494bb 100644
+index 2988c54d9ce..5c31303ae9a 100644
 --- a/src/main/uninstall/orca-install-identity.ts
 +++ b/src/main/uninstall/orca-install-identity.ts
 @@ -71,10 +71,13 @@ async function otherMacBuild(
@@ -33227,12 +33233,12 @@ index 2988c54d9ce..9b157b494bb 100644
 +    env.ProgramFiles ?? null
 +  ].filter((root): root is string => root !== null)
 +  return roots.flatMap((root) =>
-+    ['Codebuddy', 'Orca'].map((productName) => win32.join(root, productName))
++    ['Orcs', 'Codebuddy', 'Orca'].map((productName) => win32.join(root, productName))
 +  )
  }
  
  // Mirrors config/nsis/orca-other-install-check.nsh: the other registration is the other install dir.
-@@ -83,10 +86,13 @@ async function otherWindowsBuild(
+@@ -83,10 +86,16 @@ async function otherWindowsBuild(
    own: string | null
  ): Promise<string | null> {
    for (const dir of windowsInstallDirs(input.env)) {
@@ -33243,6 +33249,9 @@ index 2988c54d9ce..9b157b494bb 100644
 +    if (dir.toLowerCase() === own?.toLowerCase()) {
 +      continue
 +    }
++    if (await input.exists(win32.join(dir, 'Orcs.exe'))) {
++      return `Orcs in ${dir}`
++    }
 +    if (await input.exists(win32.join(dir, 'Codebuddy.exe'))) {
 +      return `Codebuddy in ${dir}`
 +    }
@@ -33251,7 +33260,7 @@ index 2988c54d9ce..9b157b494bb 100644
      }
    }
 diff --git a/src/main/updater/lifecycle/updater-menu-checks.ts b/src/main/updater/lifecycle/updater-menu-checks.ts
-index e870f1b6436..1f0b68714e6 100644
+index e870f1b6436..09b1a4a9880 100644
 --- a/src/main/updater/lifecycle/updater-menu-checks.ts
 +++ b/src/main/updater/lifecycle/updater-menu-checks.ts
 @@ -1,7 +1,10 @@
@@ -33260,7 +33269,7 @@ index e870f1b6436..1f0b68714e6 100644
  import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 -import type { ReleaseChannel } from '../../../shared/updater/release-channel'
 +import {
-+  CODEBUDDY_UPDATES_DISABLED,
++  ORCS_UPDATES_DISABLED,
 +  type ReleaseChannel
 +} from '../../../shared/updater/release-channel'
  import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
@@ -33270,10 +33279,10 @@ index e870f1b6436..1f0b68714e6 100644
  
  export abstract class UpdaterMenuChecks extends UpdaterScheduling {
    protected checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
-+    if (CODEBUDDY_UPDATES_DISABLED) {
++    if (ORCS_UPDATES_DISABLED) {
 +      this.sendStatus({
 +        state: 'error',
-+        message: 'Updates are disabled in this Codebuddy build.'
++        message: 'Updates are disabled in this Orcs build.'
 +      })
 +      return
 +    }
@@ -33281,14 +33290,14 @@ index e870f1b6436..1f0b68714e6 100644
        this.pendingQuitAndInstallTimer ||
        this.quitAndInstallInProgress ||
 diff --git a/src/main/updater/lifecycle/updater-scheduling.ts b/src/main/updater/lifecycle/updater-scheduling.ts
-index f927cb8bcea..3ff4ffe5065 100644
+index f927cb8bcea..03f05a20c37 100644
 --- a/src/main/updater/lifecycle/updater-scheduling.ts
 +++ b/src/main/updater/lifecycle/updater-scheduling.ts
 @@ -10,6 +10,7 @@ import {
  } from './updater-state'
  import { UpdaterCheckFailure } from './updater-check-failure'
  import { getDelayedUpdateWakeDelayMs } from '../releases/updater-release-delay'
-+import { CODEBUDDY_UPDATES_DISABLED } from '../../../shared/updater/release-channel'
++import { ORCS_UPDATES_DISABLED } from '../../../shared/updater/release-channel'
  
  export abstract class UpdaterScheduling extends UpdaterCheckFailure {
    protected getAutomaticRetryInterval(): number {
@@ -33296,7 +33305,7 @@ index f927cb8bcea..3ff4ffe5065 100644
    }
  
    protected scheduleAutomaticUpdateCheck(delayMs: number): void {
-+    if (CODEBUDDY_UPDATES_DISABLED) {
++    if (ORCS_UPDATES_DISABLED) {
 +      return
 +    }
      if (!this.areBackgroundUpdateChecksEnabled()) {
@@ -33306,26 +33315,31 @@ index f927cb8bcea..3ff4ffe5065 100644
    protected runBackgroundUpdateCheck(
      nudgeId: string | null = this.getPersistedPendingUpdateNudgeId()
    ): boolean {
-+    if (CODEBUDDY_UPDATES_DISABLED) {
++    if (ORCS_UPDATES_DISABLED) {
 +      return false
 +    }
      if (!this.areBackgroundUpdateChecksEnabled()) {
        return false
      }
 diff --git a/src/main/updater/lifecycle/windows-update-install-directory.ts b/src/main/updater/lifecycle/windows-update-install-directory.ts
-index 6cc57188778..d5398e5cd9f 100644
+index 6cc57188778..6ff99a8b404 100644
 --- a/src/main/updater/lifecycle/windows-update-install-directory.ts
 +++ b/src/main/updater/lifecycle/windows-update-install-directory.ts
-@@ -1,13 +1,14 @@
+@@ -1,13 +1,19 @@
  import { readdirSync } from 'node:fs'
  import { win32 } from 'node:path'
  
 -const UNINSTALLER_NAME = 'Uninstall Orca.exe'
-+const UNINSTALLER_NAMES = new Set(['uninstall codebuddy.exe', 'uninstall orca.exe'])
++const UNINSTALLER_NAMES = new Set([
++  'uninstall orcs.exe',
++  'uninstall codebuddy.exe',
++  'uninstall orca.exe'
++])
  const INSTALL_DIRECTORIES = new Set(['locales', 'resources'])
  // Exact names for Electron's non-binary top-level files: a broad .txt/.json/.html/.log match would
  // let user documents pass, and the next RMDir /r of InstallLocation would delete them.
  const INSTALL_FILES = new Set([
++  'orcs.exe',
 +  'codebuddy.exe',
    'orca.exe',
 -  UNINSTALLER_NAME.toLowerCase(),
@@ -33333,7 +33347,7 @@ index 6cc57188778..d5398e5cd9f 100644
    'icudtl.dat',
    'license.electron.txt',
    'licenses.chromium.html',
-@@ -26,7 +27,9 @@ function isDedicatedOrcaInstallDirectory(directory: string): boolean {
+@@ -26,7 +32,9 @@ function isDedicatedOrcaInstallDirectory(directory: string): boolean {
    }
    try {
      const entries = readdirSync(directory, { withFileTypes: true })
@@ -33345,7 +33359,7 @@ index 6cc57188778..d5398e5cd9f 100644
      }
      return entries.every((entry) =>
 diff --git a/src/shared/updater/release-channel.ts b/src/shared/updater/release-channel.ts
-index 3353c8fe2fb..7cebaa41e15 100644
+index 3353c8fe2fb..69b621315fd 100644
 --- a/src/shared/updater/release-channel.ts
 +++ b/src/shared/updater/release-channel.ts
 @@ -2,7 +2,10 @@ import { compareAppVersions, isValidAppVersion } from '../app-lifecycle/identity
@@ -33353,8 +33367,8 @@ index 3353c8fe2fb..7cebaa41e15 100644
  export type ReleaseChannel = 'stable' | 'rc' | 'hourly' | 'adhoc'
  
 -export const RELEASE_CHANNELS: readonly ReleaseChannel[] = ['stable', 'rc', 'hourly', 'adhoc']
-+/** Codebuddy Windows builds are unsigned and have no public update feed yet. */
-+export const CODEBUDDY_UPDATES_DISABLED = true
++/** Orcs Windows builds are unsigned and have no public update feed yet. */
++export const ORCS_UPDATES_DISABLED = true
 +
 +export const RELEASE_CHANNELS: readonly ReleaseChannel[] = ['stable']
  

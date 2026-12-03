@@ -7,6 +7,6 @@ if (!file) {
 }
 
 const pkg = JSON.parse(readFileSync(file, 'utf8'))
-pkg.bin = { codebuddy: './out/cli/index.js', ...pkg.bin }
+pkg.bin = { orcs: './out/cli/index.js', ...pkg.bin }
 writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`)
-console.log(`[set-package-bin] codebuddy bin added to ${file} (version ${pkg.version})`)
+console.log(`[set-package-bin] orcs bin added to ${file} (version ${pkg.version})`)

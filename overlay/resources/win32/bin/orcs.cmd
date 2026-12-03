@@ -1,10 +1,10 @@
 @echo off
 setlocal
 set "SCRIPT_DIR=%~dp0"
-set "LAUNCHER=%SCRIPT_DIR%codebuddy.exe"
+set "LAUNCHER=%SCRIPT_DIR%orcs.exe"
 
 if not exist "%LAUNCHER%" (
-  echo Unable to locate the native Codebuddy CLI launcher at "%LAUNCHER%" 1>&2
+  echo Unable to locate the native Orcs CLI launcher at "%LAUNCHER%" 1>&2
   exit /b 1
 )
 
@@ -17,5 +17,5 @@ if /I "%~1"=="orchestration" if /I "%~2"=="reply" goto :unsafe_body
 exit /b %ERRORLEVEL%
 
 :unsafe_body
-echo codebuddy.cmd cannot safely forward orchestration message bodies. Use "%LAUNCHER%" instead. 1>&2
+echo orcs.cmd cannot safely forward orchestration message bodies. Use "%LAUNCHER%" instead. 1>&2
 exit /b 2

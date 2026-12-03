@@ -1,19 +1,19 @@
-# Codebuddy Win64 构建仓库
+# Orcs Win64 构建仓库
 
-私有构建仓库：从上游 `stablyai/orca` 的**正式 Release tag** 构建 Codebuddy 品牌化的 Windows x64 安装包，**不签名**，产物上传到本仓库的 GitHub Release。
+私有构建仓库：从上游 `stablyai/orca` 的**正式 Release tag** 构建 Orcs 品牌化的 Windows x64 安装包，**不签名**，产物上传到本仓库的 GitHub Release。
 
 ## 工作方式
 
 - 每 2 小时检查一次上游最新正式 Release（`releases/latest`，自动排除 pre-release）。
 - 发现新版本后：
   1. 浅克隆上游对应 tag 到 `source/`；
-  2. 应用 `patches/codebuddy-win64.patch`；
-  3. 复制 `overlay/resources/win32/bin/codebuddy.cmd`；
-  4. 用 `scripts/set-package-bin.mjs` 给 `package.json` 增加 `bin.codebuddy`；
+  2. 应用 `patches/orcs-win64.patch`；
+  3. 复制 `overlay/resources/win32/bin/orcs.cmd`；
+  4. 用 `scripts/set-package-bin.mjs` 给 `package.json` 增加 `bin.orcs`；
   5. 安装桌面与 `mobile/` 依赖；
   6. `pnpm run build:desktop` → `ensure:electron-runtime` → `electron-builder --win --x64`；
   7. 运行 `scripts/verify-win64.ps1` 验收；
-  8. 在本仓库创建 release tag `v<版本>` 并上传安装包与 `latest.yml`。
+  8. 在本仓库创建 release tag `orcs-v<版本>`（例如 `orcs-v1.4.287`）并上传安装包与 `latest.yml`。
 - **幂等**：本仓库已存在同名 release tag 就跳过；构建失败不建 tag，下一轮自动重试。
 
 ## 手动触发
@@ -26,9 +26,9 @@ gh workflow run win64-release.yml -f tag=v1.4.281
 
 ## 维护补丁
 
-`patches/codebuddy-win64.patch` 要基于**当前要构建的上游 Release tag** 生成，不要基于 `main`：CI 打补丁的对象是 tag，`main` 与 tag 可能相隔数百个提交。补丁只保留会影响产物的改动，纯注释改动不要放进来（它们会随上游措辞变化而失效）。
+`patches/orcs-win64.patch` 要基于**当前要构建的上游 Release tag** 生成，不要基于 `main`：CI 打补丁的对象是 tag，`main` 与 tag 可能相隔数百个提交。补丁只保留会影响产物的改动，纯注释改动不要放进来（它们会随上游措辞变化而失效）。
 
-CI 先严格 `git apply`；失败时读取 `patches/codebuddy-win64.base`（补丁基线 tag），拉取该 tag 的原始文件后改用 `git apply --3way` 做三方合并：
+CI 先严格 `git apply`；失败时读取 `patches/orcs-win64.base`（补丁基线 tag），拉取该 tag 的原始文件后改用 `git apply --3way` 做三方合并：
 
 - 只是上下文漂移 → 自动合并，构建继续，并在 run summary 里提示刷新补丁；
 - 真正改到同一处 → 仍然显式失败，不会静默产出错误包。
@@ -36,7 +36,7 @@ CI 先严格 `git apply`；失败时读取 `patches/codebuddy-win64.base`（补�
 上游文件变化导致补丁打不上时，需要：
 
 1. 在本地把补丁重放到新 tag（`git apply --reject` 后手工修正 `.rej`，或直接 `git apply --3way`）；
-2. 重新生成 `patches/codebuddy-win64.patch`，并把 `patches/codebuddy-win64.base` 更新为新 tag；
+2. 重新生成 `patches/orcs-win64.patch`，并把 `patches/orcs-win64.base` 更新为新 tag；
 3. 提交并推送本仓库。
 
 不要自动解决冲突（3-way 只合并互不重叠的改动）。
@@ -59,10 +59,11 @@ CI 先严格 `git apply`；失败时读取 `patches/codebuddy-win64.base`（补�
 - **2026-11-30，v1.4.284**：补丁重建后构建成功（run 46445225368）。
   - 安装包 `203,782,090` 字节，SHA256 `a873c9b49b76a6f1d5487d6c1bac08145cd42030132915eff4e93c4db62fdaf2`。
   - 补丁精简为 **16 个文件**（移除纯注释 hunk），新增 `patches/codebuddy-win64.base` 与 3-way 兜底。
+- **2026-12-03，品牌改名 Orcs**：Windows 定制品牌 Codebuddy → Orcs（`Orcs.exe`、`orcs.cmd`、`bin.orcs`、`ORCS_UPDATES_DISABLED`）。补丁改为 `patches/orcs-win64.patch`（基线 v1.4.287，22 个文件），已在本机 v1.4.287 干净树上验证 `git apply --check` 通过。新 release tag 加 `orcs-` 前缀（`orcs-v1.4.287`），旧 `v1.4.281`~`v1.4.287` 的 Codebuddy 品牌 Release 保留不动；安装/卸载/进程探测继续兼容旧 `Codebuddy.exe`。
 
 ## 自动更新
 
-当前 Codebuddy 构建**禁用**了更新检查（`CODEBUDDY_UPDATES_DISABLED = true`），只暴露 stable 通道；包未签名，构建配置省略 `publisherName` 并设置 `verifyUpdateCodeSignature: false`。
+当前 Orcs 构建**禁用**了更新检查（`ORCS_UPDATES_DISABLED = true`），只暴露 stable 通道；包未签名，构建配置省略 `publisherName` 并设置 `verifyUpdateCodeSignature: false`。
 
 未签名更新依赖 `app-update.yml` 中**不写** `publisherName`：electron-updater 的 `NsisUpdater.verifySignature` 在 `publisherName == null` 时会跳过 Authenticode 校验。`win.verifyUpdateCodeSignature` 是构建期开关，不会写入 `app-update.yml`。
 
@@ -70,16 +71,16 @@ CI 先严格 `git apply`；失败时读取 `patches/codebuddy-win64.base`（补�
 
 1. 准备一个**公开**的发布位置（公开仓库 Release 或静态服务器）；私有仓库资产无法匿名下载。
 2. 修改 `src/shared/updater/release-channel.ts`、`updater-setup.ts`、`updater-prerelease-feed.ts`、`updater-release-readiness.ts` 里的 11 处 `stablyai/orca` 仓库/URL。
-3. 把 `CODEBUDDY_UPDATES_DISABLED` 改为 `false`。
+3. 把 `ORCS_UPDATES_DISABLED` 改为 `false`。
 4. 重新打包并验证跨版本升级。
 
 ## 目录
 
 ```text
 .github/workflows/win64-release.yml   构建与发布流程
-patches/codebuddy-win64.patch         产品定制补丁（22 个文件，含应用图标）
-patches/codebuddy-win64.base          补丁基线 tag（3-way 兜底用）
-overlay/resources/win32/bin/          新增文件（codebuddy.cmd）
-scripts/set-package-bin.mjs           注入 bin.codebuddy
+patches/orcs-win64.patch              产品定制补丁（22 个文件，含应用图标）
+patches/orcs-win64.base               补丁基线 tag（3-way 兜底用）
+overlay/resources/win32/bin/          新增文件（orcs.cmd）
+scripts/set-package-bin.mjs           注入 bin.orcs
 scripts/verify-win64.ps1              产物验收
 ```
