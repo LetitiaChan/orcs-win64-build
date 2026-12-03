@@ -46405,6 +46405,26 @@ index 16fb83d2e85..b400ccf0420 100644
      }
    }
    mainI18n.on('languageChanged', updateTitle)
+diff --git a/src/renderer/src/app-shell/updates/updater-message-copy.ts b/src/renderer/src/app-shell/updates/updater-message-copy.ts
+index 09919a308c0..b9c405b86ed 100644
+--- a/src/renderer/src/app-shell/updates/updater-message-copy.ts
++++ b/src/renderer/src/app-shell/updates/updater-message-copy.ts
+@@ -44,6 +44,15 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
+       'updates.failure.updateServerUnreachable',
+       UPDATER_FAILURE_COPY.updateServerUnreachable
+     ),
++  updateApiRateLimited: () =>
++    translate('updates.failure.updateApiRateLimited', UPDATER_FAILURE_COPY.updateApiRateLimited),
++  updateApiRateLimitedSignedIn: () =>
++    translate(
++      'updates.failure.updateApiRateLimitedSignedIn',
++      UPDATER_FAILURE_COPY.updateApiRateLimitedSignedIn
++    ),
++  releaseListRateLimited: () =>
++    translate('updates.failure.releaseListRateLimited', UPDATER_FAILURE_COPY.releaseListRateLimited),
+   channelUnsupportedPlatform: (param) => {
+     const channel = param('channel')
+     return channel === null
 diff --git a/src/renderer/src/i18n/i18n.ts b/src/renderer/src/i18n/i18n.ts
 index 0c97bd991fe..1353eff4297 100644
 --- a/src/renderer/src/i18n/i18n.ts
@@ -46461,6 +46481,34 @@ index 0c97bd991fe..1353eff4297 100644
    plainTranslationCache.set(cacheKey, value)
    return value
  }
+diff --git a/src/renderer/src/i18n/locales/en.json b/src/renderer/src/i18n/locales/en.json
+index 0493339558d..b21d12f37a8 100644
+--- a/src/renderer/src/i18n/locales/en.json
++++ b/src/renderer/src/i18n/locales/en.json
+@@ -26573,6 +26573,9 @@
+       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
+       "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
+       "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
++      "updateApiRateLimited": "GitHub's update API is rate-limited right now. Try again in a few minutes, or run `gh auth login` so Orca can use your account's higher limit.",
++      "updateApiRateLimitedSignedIn": "GitHub's update API is rate-limited right now. Try again when the quota resets.",
++      "releaseListRateLimited": "GitHub's update API is rate-limited right now.",
+       "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS and Windows.",
+       "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
+       "linuxPackageMissing": "The downloaded package is no longer in the update cache. Download the update again, or get it from the official release page.",
+diff --git a/src/renderer/src/i18n/locales/zh.json b/src/renderer/src/i18n/locales/zh.json
+index a0f41449e07..f21ab29493a 100644
+--- a/src/renderer/src/i18n/locales/zh.json
++++ b/src/renderer/src/i18n/locales/zh.json
+@@ -26057,6 +26057,9 @@
+     "failure": {
+       "releaseNotReady": "此设备暂时还无法获取更新的版本。请稍后再检查",
+       "updateServerUnreachable": "无法连接更新服务器。请几分钟后重试",
++      "updateApiRateLimited": "GitHub 更新接口当前被限流。请几分钟后重试，或运行 `gh auth login` 让 Orca 使用你账号的更高配额。",
++      "updateApiRateLimitedSignedIn": "GitHub 更新接口当前被限流。请等配额重置后再试。",
++      "releaseListRateLimited": "GitHub 更新接口当前被限流。",
+       "channelUnsupportedPlatform": "“{{channel}}”渠道仅适用于 macOS 和 Windows",
+       "unsignedDevChannel": "“{{channel}}”渠道的版本未签名。当前版本已签名，只能安装 Orca 发布者签名的更新。请从版本发布页面下载安装程序并运行一次，此后即可正常更新，包括切回稳定版",
+       "linuxPackageMissing": "下载的安装包已不在更新缓存中。请重新下载更新，或从官方版本发布页面获取",
 diff --git a/src/shared/app-lifecycle/identity/product-display-name.ts b/src/shared/app-lifecycle/identity/product-display-name.ts
 new file mode 100644
 index 00000000000..4203d58eb63
