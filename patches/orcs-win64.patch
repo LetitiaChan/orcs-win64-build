@@ -45667,6 +45667,43 @@ index 2988c54d9ce..5c31303ae9a 100644
        return `Orca in ${dir}`
      }
    }
+diff --git a/src/main/updater/lifecycle/updater-check-failure.ts b/src/main/updater/lifecycle/updater-check-failure.ts
+index 02821ad3aab..cb1b085f711 100644
+--- a/src/main/updater/lifecycle/updater-check-failure.ts
++++ b/src/main/updater/lifecycle/updater-check-failure.ts
+@@ -8,10 +8,16 @@ export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
+   protected isRetryableReleaseFeedPreflightFailure(sourceError: unknown): boolean {
+     return (
+       sourceError instanceof ReleaseFeedPreflightError &&
+-      (sourceError.reason === 'release-not-ready' || sourceError.reason === 'manifest-unavailable')
++      (sourceError.reason === 'release-not-ready' ||
++        sourceError.reason === 'manifest-unavailable' ||
++        sourceError.reason === 'rate-limited')
+     )
+   }
+ 
++  protected isRateLimitedReleaseFeedFailure(sourceError: unknown): boolean {
++    return sourceError instanceof ReleaseFeedPreflightError && sourceError.reason === 'rate-limited'
++  }
++
+   protected isStableReleaseNotReadyFailure(sourceError: unknown): boolean {
+     return (
+       sourceError instanceof ReleaseFeedPreflightError &&
+@@ -83,9 +89,11 @@ export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
+           this.sendSettledCheckStatus({
+             state: 'error',
+             ...updaterCodedMessage(
+-              this.isStableReleaseNotReadyFailure(sourceError)
+-                ? 'releaseNotReady'
+-                : 'updateServerUnreachable'
++              this.isRateLimitedReleaseFeedFailure(sourceError)
++                ? 'updateApiRateLimited'
++                : this.isStableReleaseNotReadyFailure(sourceError)
++                  ? 'releaseNotReady'
++                  : 'updateServerUnreachable'
+             ),
+             userInitiated: true
+           })
 diff --git a/src/main/updater/lifecycle/updater-menu-checks.ts b/src/main/updater/lifecycle/updater-menu-checks.ts
 index e870f1b6436..09b1a4a9880 100644
 --- a/src/main/updater/lifecycle/updater-menu-checks.ts
@@ -45753,6 +45790,22 @@ index ddf129ad9aa..60871824b14 100644
      }
      if (this.autoUpdaterInitialized) {
        return
+diff --git a/src/main/updater/lifecycle/updater-state.ts b/src/main/updater/lifecycle/updater-state.ts
+index a0b8f9dd171..315c07b8ec4 100644
+--- a/src/main/updater/lifecycle/updater-state.ts
++++ b/src/main/updater/lifecycle/updater-state.ts
+@@ -30,7 +30,10 @@ export const MAC_DEFERRED_STAGING_TIMEOUT_MS = 120_000
+ 
+ export type CheckFailureSource = 'event' | 'promise' | 'fallback-promise'
+ export type MissingManifestPrereleaseFallbackResult = { userInitiated: boolean }
+-export type ReleaseFeedPreflightFailure = 'manifest-unavailable' | 'release-not-ready'
++export type ReleaseFeedPreflightFailure =
++  | 'manifest-unavailable'
++  | 'release-not-ready'
++  | 'rate-limited'
+ export type ReleaseFeedPreflightResult = 'ready' | 'not-available'
+ export type UpdateInstallMode =
+   | 'interactive'
 diff --git a/src/main/updater/lifecycle/windows-update-install-directory.ts b/src/main/updater/lifecycle/windows-update-install-directory.ts
 index 6cc57188778..6ff99a8b404 100644
 --- a/src/main/updater/lifecycle/windows-update-install-directory.ts
@@ -45790,28 +45843,79 @@ index 6cc57188778..6ff99a8b404 100644
        return false
      }
      return entries.every((entry) =>
+diff --git a/src/main/updater/releases/updater-older-releases.ts b/src/main/updater/releases/updater-older-releases.ts
+new file mode 100644
+index 00000000000..eb441177b50
+--- /dev/null
++++ b/src/main/updater/releases/updater-older-releases.ts
+@@ -0,0 +1,43 @@
++// Earlier releases come from the REST list, whose anonymous quota is small; a 403 holds the update
++// rather than offering a release the delay window cannot judge.
++import {
++  listMainRepoReleaseBuildsUntil,
++  ReleaseListRateLimitedError
++} from './updater-release-builds'
++import type { DatedReleaseTag } from './updater-release-delay'
++import type { ReleaseBuild } from '../../../shared/updater/release-channel'
++
++// Releases past the feed don't change and newer ones come from Atom, so a settled list stays accurate.
++const OLDER_RELEASES_TTL_MS = 6 * 60 * 60 * 1000
++
++export type OlderReleaseTags = { tags: DatedReleaseTag[]; rateLimited: boolean }
++
++export const EMPTY_OLDER_RELEASES: OlderReleaseTags = { tags: [], rateLimited: false }
++
++let cache: { tags: DatedReleaseTag[]; expiresAt: number; exhaustive: boolean } | null = null
++
++function toDatedReleaseTag({ tag, version, publishedAt }: ReleaseBuild): DatedReleaseTag {
++  const releasedAt = publishedAt ? Date.parse(publishedAt) : Number.NaN
++  return { tag, version, releasedAt: Number.isNaN(releasedAt) ? null : releasedAt }
++}
++
++export async function fetchOlderReleaseTags(
++  settlesDelay: (tags: DatedReleaseTag[]) => boolean,
++  now: number
++): Promise<OlderReleaseTags> {
++  if (cache && cache.expiresAt > now && (cache.exhaustive || settlesDelay(cache.tags))) {
++    return { tags: cache.tags, rateLimited: false }
++  }
++  try {
++    const builds = await listMainRepoReleaseBuildsUntil((listed) =>
++      settlesDelay(listed.map(toDatedReleaseTag))
++    )
++    const tags = builds.map(toDatedReleaseTag)
++    // An unsettled list ran to the last page or the cap, so refetching within the TTL finds nothing more.
++    cache = { tags, expiresAt: now + OLDER_RELEASES_TTL_MS, exhaustive: !settlesDelay(tags) }
++    return { tags, rateLimited: false }
++  } catch (error) {
++    // Rate limits or outages keep the Atom-only result, which holds the update (fail closed).
++    return { tags: [], rateLimited: error instanceof ReleaseListRateLimitedError }
++  }
++}
 diff --git a/src/main/updater/releases/updater-prerelease-feed.ts b/src/main/updater/releases/updater-prerelease-feed.ts
-index 813a0bcf606..dc44dffd90b 100644
+index 813a0bcf606..1cc4a04a362 100644
 --- a/src/main/updater/releases/updater-prerelease-feed.ts
 +++ b/src/main/updater/releases/updater-prerelease-feed.ts
-@@ -11,9 +11,14 @@ import {
+@@ -10,26 +10,23 @@ import {
+   type DatedReleaseTag,
    type ReleaseDelayResult
  } from './updater-release-delay'
- import { listMainRepoReleaseBuildsUntil } from './updater-release-builds'
+-import { listMainRepoReleaseBuildsUntil } from './updater-release-builds'
 -import type { ReleaseBuild } from '../../../shared/updater/release-channel'
-+import {
-+  MAIN_RELEASE_REPO,
-+  isOrcsReleaseTag,
-+  type ReleaseBuild
-+} from '../../../shared/updater/release-channel'
++import { EMPTY_OLDER_RELEASES, fetchOlderReleaseTags } from './updater-older-releases'
++import { MAIN_RELEASE_REPO, isOrcsReleaseTag } from '../../../shared/updater/release-channel'
  
 -const ATOM_FEED_URL = 'https://github.com/stablyai/orca/releases.atom'
 +const REPO_PATH = MAIN_RELEASE_REPO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 +const ATOM_FEED_URL = `https://github.com/${MAIN_RELEASE_REPO}/releases.atom`
  const MAX_MANIFEST_PROBE_CANDIDATES = 6
- // Releases past the feed don't change and newer ones come from Atom, so a list that settled the delay stays accurate.
- const OLDER_RELEASES_TTL_MS = 6 * 60 * 60 * 1000
-@@ -25,11 +30,14 @@ let olderReleasesCache: {
+-// Releases past the feed don't change and newer ones come from Atom, so a list that settled the delay stays accurate.
+-const OLDER_RELEASES_TTL_MS = 6 * 60 * 60 * 1000
+-let olderReleasesCache: {
+-  tags: DatedReleaseTag[]
+-  expiresAt: number
+-  exhaustive: boolean
+-} | null = null
  
  // Atom includes stable and prerelease tags without channel filtering.
  const ENTRY_RE = /<entry>([\s\S]*?)<\/entry>/g
@@ -45828,7 +45932,7 @@ index 813a0bcf606..dc44dffd90b 100644
  }
  
  type ReleaseFeedTag = DatedReleaseTag
-@@ -57,7 +65,8 @@ async function fetchReleaseFeedTags(): Promise<ReleaseFeedTag[] | null> {
+@@ -57,7 +54,8 @@ async function fetchReleaseFeedTags(): Promise<ReleaseFeedTag[] | null> {
  
      for (const entry of body.matchAll(ENTRY_RE)) {
        const tag = entry[1].match(TAG_HREF_RE)?.[1]
@@ -45838,8 +45942,113 @@ index 813a0bcf606..dc44dffd90b 100644
          continue
        }
        const version = normalizeTagToVersion(tag)
+@@ -90,12 +88,22 @@ type FetchNewerReleaseTagsBaseResult =
+   | { tags: string[]; state: 'ready' }
+   | { tags: string[]; state: 'no-newer'; daemonProtocolHeldTag?: string }
+   | { tags: string[]; state: 'not-ready'; lastGoodTag?: string }
+-  | { tags: string[]; state: 'unavailable'; unavailableReason: 'feed' | 'manifest' }
++  | {
++      tags: string[]
++      state: 'unavailable'
++      unavailableReason: 'feed' | 'manifest' | 'rate-limited'
++    }
+ 
+ export type FetchNewerReleaseTagsResult = FetchNewerReleaseTagsBaseResult & {
+   releaseDelay?: ReleaseDelayResult
+ }
+ 
++const RATE_LIMITED_RESULT: FetchNewerReleaseTagsBaseResult = {
++  tags: [],
++  state: 'unavailable',
++  unavailableReason: 'rate-limited'
++}
++
+ export async function fetchNewerReleaseTag(
+   currentVersion: string,
+   options: FetchNewerReleaseTagOptions = {}
+@@ -142,12 +150,14 @@ export async function fetchNewerReleaseTagsWithReadiness(
+       (list) => candidates(list).length > 0,
+       options.now ?? Date.now()
+     )
+-    return resolveNewerReleaseTags(
+-      candidates(mergeReleaseTags(tags, older ?? [])),
+-      currentVersion,
+-      maxTags,
+-      runningProtocol
+-    )
++    return older.rateLimited
++      ? RATE_LIMITED_RESULT
++      : resolveNewerReleaseTags(
++          candidates(mergeReleaseTags(tags, older.tags)),
++          currentVersion,
++          maxTags,
++          runningProtocol
++        )
+   }
+   const now = options.now ?? Date.now()
+   const cutoff = now - options.minReleaseAgeMs
+@@ -163,10 +173,14 @@ export async function fetchNewerReleaseTagsWithReadiness(
+       candidates(list).some(({ version }) => compareVersions(version, minimum) === 0))
+   // Atom keeps only ~10 entries, so an aged-out release may predate it.
+   // Judge REST pages through the merge so Atom's later `updated` time wins, as it does below.
+-  const olderTags = settlesDelay(tags)
+-    ? null
+-    : await fetchOlderReleaseTags((older) => settlesDelay(mergeReleaseTags(tags, older)), now)
+-  const allTags = olderTags ? mergeReleaseTags(tags, olderTags) : tags
++  const older = settlesDelay(tags)
++    ? EMPTY_OLDER_RELEASES
++    : await fetchOlderReleaseTags((list) => settlesDelay(mergeReleaseTags(tags, list)), now)
++  if (older.rateLimited) {
++    // The Atom feed alone cannot settle the delay window; report the quota instead of a bad update.
++    return RATE_LIMITED_RESULT
++  }
++  const allTags = mergeReleaseTags(tags, older.tags)
+   const allCandidates = candidates(allTags)
+   const { eligible, releaseDelay } = applyReleaseDelay(
+     allCandidates,
+@@ -199,40 +213,6 @@ function selectChannelCandidates(
+     : tags.filter(({ version }) => !isPrereleaseVersion(version))
+ }
+ 
+-async function fetchOlderReleaseTags(
+-  settlesDelay: (tags: ReleaseFeedTag[]) => boolean,
+-  now: number
+-): Promise<ReleaseFeedTag[] | null> {
+-  if (
+-    olderReleasesCache &&
+-    olderReleasesCache.expiresAt > now &&
+-    (olderReleasesCache.exhaustive || settlesDelay(olderReleasesCache.tags))
+-  ) {
+-    return olderReleasesCache.tags
+-  }
+-  try {
+-    const builds = await listMainRepoReleaseBuildsUntil((listed) =>
+-      settlesDelay(listed.map(toDatedReleaseTag))
+-    )
+-    const tags = builds.map(toDatedReleaseTag)
+-    // An unsettled list ran to the last page or the cap, so refetching within the TTL finds nothing more.
+-    olderReleasesCache = {
+-      tags,
+-      expiresAt: now + OLDER_RELEASES_TTL_MS,
+-      exhaustive: !settlesDelay(tags)
+-    }
+-    return tags
+-  } catch {
+-    // Rate limits or outages keep the Atom-only result, which holds the update (fail closed).
+-    return null
+-  }
+-}
+-
+-function toDatedReleaseTag({ tag, version, publishedAt }: ReleaseBuild): ReleaseFeedTag {
+-  const releasedAt = publishedAt ? Date.parse(publishedAt) : Number.NaN
+-  return { tag, version, releasedAt: Number.isNaN(releasedAt) ? null : releasedAt }
+-}
+-
+ // Atom entries win; REST pages can repeat a release published while paging.
+ function mergeReleaseTags(
+   feedTags: ReleaseFeedTag[],
 diff --git a/src/main/updater/releases/updater-release-builds.ts b/src/main/updater/releases/updater-release-builds.ts
-index 8c022fb5c88..98cbcb68ebf 100644
+index 8c022fb5c88..1cb5322b984 100644
 --- a/src/main/updater/releases/updater-release-builds.ts
 +++ b/src/main/updater/releases/updater-release-builds.ts
 @@ -4,6 +4,7 @@ import {
@@ -45850,7 +46059,24 @@ index 8c022fb5c88..98cbcb68ebf 100644
    normalizeTagToVersion,
    sortReleaseBuildsNewestFirst,
    type ReleaseBuild,
-@@ -141,7 +142,8 @@ function parseReleaseEntry(
+@@ -111,6 +112,16 @@ export function getReleaseDownloadUrlForRepo(repo: string, tag: string): string
+   return `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}`
+ }
+ 
++/** Thrown when the list request failed only because GitHub's anonymous API quota is exhausted. */
++export class ReleaseListRateLimitedError extends UpdaterCodedError {
++  readonly resetAtMs: number | null
++
++  constructor(resetAtMs: number | null) {
++    super('releaseListRateLimited')
++    this.resetAtMs = resetAtMs
++  }
++}
++
+ type GitHubReleaseEntry = {
+   tag_name?: unknown
+   name?: unknown
+@@ -141,7 +152,8 @@ function parseReleaseEntry(
    const tag = entry.tag_name
    const version = normalizeTagToVersion(tag)
    const channel = getVersionChannel(version)
@@ -45860,6 +46086,49 @@ index 8c022fb5c88..98cbcb68ebf 100644
      return null
    }
    // Platform release legs publish independently; offer only artifacts that actually exist.
+@@ -198,6 +210,10 @@ async function fetchReleaseBuildsPage(
+     res = await fetchReleases(repo, null, page, budget)
+   }
+   if (!res.ok) {
++    if (isRateLimited(res) && !signedIn) {
++      // Signed-out callers share one 60/hour IP quota; callers fall back to the Atom feed instead.
++      throw new ReleaseListRateLimitedError(rateLimitResetAtMs(res.headers, Date.now()))
++    }
+     throw releaseListError(res, repo, channel, signedIn)
+   }
+   const payload: unknown = await res.json()
+diff --git a/src/main/updater/releases/updater-release-feed.ts b/src/main/updater/releases/updater-release-feed.ts
+index c22f38a5701..a98ea779cf4 100644
+--- a/src/main/updater/releases/updater-release-feed.ts
++++ b/src/main/updater/releases/updater-release-feed.ts
+@@ -194,17 +194,19 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
+       // The stable fallback would pin the same older-protocol release.
+       return holdForDaemonProtocol(releaseTagsResult.daemonProtocolHeldTag, currentVersion)
+     }
+-    if (
+-      releaseTagsResult.state === 'unavailable' &&
+-      releaseTagsResult.unavailableReason === 'manifest' &&
+-      !includePrerelease
+-    ) {
++    // The reason drives retryability and the user-facing copy.
++    const unavailableReason =
++      releaseTagsResult.state === 'unavailable' ? releaseTagsResult.unavailableReason : null
++    if (unavailableReason === 'rate-limited') {
+       throw new ReleaseFeedPreflightError(
+-        'manifest-unavailable',
+-        'default',
+-        'Unable to find latest version on GitHub'
++        'rate-limited',
++        isPerfCheck ? 'perf' : includePrerelease ? 'prerelease' : 'default',
++        'GitHub update API rate limit reached'
+       )
+     }
++    if (unavailableReason === 'manifest' && !includePrerelease) {
++      throw new ReleaseFeedPreflightError('manifest-unavailable', 'default', 'No latest version')
++    }
+     if (isPerfCheck || minimumVersion) {
+       if (releaseTagsResult.state === 'no-newer') {
+         console.info(
 diff --git a/src/main/updater/releases/updater-release-readiness.ts b/src/main/updater/releases/updater-release-readiness.ts
 index 8e17e63cda2..c4781db3403 100644
 --- a/src/main/updater/releases/updater-release-readiness.ts
@@ -45966,3 +46235,20 @@ index 3353c8fe2fb..b4f9a1fefe8 100644
      : `https://github.com/${repo}/releases`
  }
  
+diff --git a/src/shared/updater/updater-failure-copy.ts b/src/shared/updater/updater-failure-copy.ts
+index 28825583129..b97b67f0f3e 100644
+--- a/src/shared/updater/updater-failure-copy.ts
++++ b/src/shared/updater/updater-failure-copy.ts
+@@ -7,6 +7,12 @@ export const UPDATER_FAILURE_COPY = {
+     'Orca could not save the current window before restarting. Try installing the update again.',
+   releaseNotReady: "A newer release isn't available for this device yet. Check again later.",
+   updateServerUnreachable: "Couldn't reach the update server. Try again in a few minutes.",
++  updateApiRateLimited:
++    "GitHub's update API is rate-limited right now. Try again in a few minutes, or run `gh auth login` so Orca can use your account's higher limit.",
++  updateApiRateLimitedSignedIn:
++    "GitHub's update API is rate-limited right now. Try again when the quota resets.",
++  // Internal marker for the release-list fallback; callers surface updateApiRateLimited instead.
++  releaseListRateLimited: "GitHub's update API is rate-limited right now.",
+   channelUnsupportedPlatform: '{{channel}} builds are produced only for macOS and Windows.',
+   unsignedDevChannel:
+     "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
