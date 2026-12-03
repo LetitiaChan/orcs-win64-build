@@ -45624,6 +45624,93 @@ index e44e6da7875..8559db8d152 100644
            installId: validId ? installId : randomUUID(),
            onboardingAgentSurfaceCohort: validId
              ? inherited
+diff --git a/src/main/tray/system-tray.ts b/src/main/tray/system-tray.ts
+index fca000e156a..2d8677e3130 100644
+--- a/src/main/tray/system-tray.ts
++++ b/src/main/tray/system-tray.ts
+@@ -5,6 +5,8 @@ import { translateMain } from '../i18n/main-i18n'
+ import { quitAndStopAllSessionsMenuText } from '../menu/app-menu-quit-item'
+ import { composeTrayAttentionIcon, tintTrayTemplateForAttention } from './tray-attention-icon'
+ import { createMacMenuBarImage, stampMacDevBadge } from './mac-menu-bar-image'
++import { rebrandProductText } from '../../shared/app-lifecycle/identity/product-display-name'
++import { trayTooltip } from './tray-tooltip'
+ import { MacMenuBarTray, waitForMacMenuBarRetirement, type TrayMenuItem } from './mac-menu-bar-tray'
+ 
+ import type { MenuBarQACommand } from './mac-menu-bar-protocol'
+@@ -56,14 +58,6 @@ let devIndicator: { label: string | null } | null = null
+ 
+ let nativeThemeUpdatedListener: (() => void) | null = null
+ 
+-// Per-worktree tooltips distinguish concurrent dev instances.
+-function baseTooltip(): string {
+-  if (!devIndicator) {
+-    return 'Orca'
+-  }
+-  return devIndicator.label ? `Orca DEV (${devIndicator.label})` : 'Orca DEV'
+-}
+-
+ // Downscale the app image for Windows' 16px notification-area slot.
+ const TRAY_ICON_SIZE = 16
+ 
+@@ -94,7 +88,7 @@ function applyTrayImage(): void {
+         tray.setImage(attentionImage)
+         tray.setToolTip(
+           devIndicator
+-            ? `${baseTooltip()} - ${translateMain('tray.activityWaitingSuffix', 'activity waiting')}`
++            ? `${trayTooltip(devIndicator.label)} - ${translateMain('tray.activityWaitingSuffix', 'activity waiting')}`
+             : translateMain('tray.activityWaiting', 'Orca - activity waiting')
+         )
+         return
+@@ -106,7 +100,7 @@ function applyTrayImage(): void {
+ 
+     baseTrayImage.setTemplateImage(true)
+     tray.setImage(baseTrayImage)
+-    tray.setToolTip(baseTooltip())
++    tray.setToolTip(trayTooltip(devIndicator ? devIndicator.label : undefined))
+     return
+   }
+ 
+@@ -211,7 +205,7 @@ export function createSystemTray(opts: SystemTrayOptions): SystemTray | null {
+   trayOptions = opts
+   setTrayMenu(opts)
+   if (process.platform === 'win32') {
+-    tray.setToolTip(baseTooltip())
++    tray.setToolTip(trayTooltip(devIndicator ? devIndicator.label : undefined))
+   } else {
+     watchMacAppearance()
+   }
+@@ -267,13 +261,13 @@ function buildTrayMenu(opts: SystemTrayOptions): TrayMenuItem[] {
+     ...(devIndicator
+       ? ([
+           // Label dev trays by worktree/branch to distinguish concurrent instances.
+-          { label: baseTooltip(), enabled: false },
++          { label: trayTooltip(devIndicator.label), enabled: false },
+           { type: 'separator' }
+         ] satisfies TrayMenuItem[])
+       : []),
+     {
+       id: 'open',
+-      label: translateMain('tray.openOrca', 'Open Orca'),
++      label: rebrandProductText(translateMain('tray.openOrca', 'Open Orca'), process.platform),
+       click: safeMenuAction(() => opts.onOpen())
+     },
+     { type: 'separator' },
+diff --git a/src/main/tray/tray-tooltip.ts b/src/main/tray/tray-tooltip.ts
+new file mode 100644
+index 00000000000..62669a0aee2
+--- /dev/null
++++ b/src/main/tray/tray-tooltip.ts
+@@ -0,0 +1,10 @@
++import { getProductDisplayName } from '../../shared/app-lifecycle/identity/product-display-name'
++
++/** Dev labels distinguish concurrent worktree instances; undefined means packaged. */
++export function trayTooltip(devLabel: string | null | undefined): string {
++  const productName = getProductDisplayName(process.platform)
++  if (devLabel === undefined) {
++    return productName
++  }
++  return devLabel ? `${productName} DEV (${devLabel})` : `${productName} DEV`
++}
 diff --git a/src/main/uninstall/orca-install-identity.ts b/src/main/uninstall/orca-install-identity.ts
 index 2988c54d9ce..5c31303ae9a 100644
 --- a/src/main/uninstall/orca-install-identity.ts
@@ -46179,6 +46266,225 @@ index a62cd38eac6..98f765c3ff7 100644
 +/** Feed for the newest published release, sharing the ARM64 manifest channel rule. */
 +export function getLatestReleaseFeedOptions(): GenericUpdateFeedOptions {
 +  return getGenericUpdateFeedOptions(LATEST_RELEASE_FEED_URL)
++}
+diff --git a/src/main/window/createMainWindow.ts b/src/main/window/createMainWindow.ts
+index 55cdf6a82ac..61731c84aac 100644
+--- a/src/main/window/createMainWindow.ts
++++ b/src/main/window/createMainWindow.ts
+@@ -52,6 +52,7 @@ import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/a
+ import { installNativeUnloadCoordinator } from './renderer-relays/native-unload-coordinator'
+ import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from './web-contents-listener-budget'
+ import { setUnreadDockBadgeCount } from '../dock/unread-badge'
++import { getProductDisplayName } from '../../shared/app-lifecycle/identity/product-display-name'
+ 
+ export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowLoadObserver): void {
+   installRendererHangStackPolicy(
+@@ -130,7 +131,7 @@ export function createMainWindow(
+     ...(savedBounds ? { x: savedBounds.x, y: savedBounds.y } : {}),
+     minWidth: MIN_WIDTH,
+     minHeight: MIN_HEIGHT,
+-    title: opts?.title ?? 'Orca',
++    title: opts?.title ?? getProductDisplayName(process.platform),
+     show: false,
+     // Deliver the app-activating click on macOS instead of requiring a second click.
+     acceptFirstMouse: true,
+@@ -174,6 +175,10 @@ export function createMainWindow(
+     }
+   })
+   rememberWindowMaterial(mainWindow, windowMaterial)
++  // The renderer document still carries the upstream title; keep OS chrome on the product name.
++  mainWindow.on('page-title-updated', (event) => {
++    event.preventDefault()
++  })
+   mainWindow.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
+   mainWindow.webContents.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
+   const rendererWebContentsId = mainWindow.webContents.id
+diff --git a/src/main/window/dashboard-popout-window.ts b/src/main/window/dashboard-popout-window.ts
+index cce5953fecd..0487d63d124 100644
+--- a/src/main/window/dashboard-popout-window.ts
++++ b/src/main/window/dashboard-popout-window.ts
+@@ -14,6 +14,7 @@ import type { KeybindingOverrides } from '../../shared/keybindings/types'
+ import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
+ import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
+ import { isMacAppPasteInput } from './editing/mac-app-paste-input'
++import { rebrandProductText } from '../../shared/app-lifecycle/identity/product-display-name'
+ 
+ const MIN_WIDTH = 480
+ const MIN_HEIGHT = 360
+@@ -122,7 +123,10 @@ export function createOrFocusDashboardPopout(
+     ...(savedBounds ? { x: savedBounds.x, y: savedBounds.y } : {}),
+     minWidth: MIN_WIDTH,
+     minHeight: MIN_HEIGHT,
+-    title: translateMain('native.dialog.dashboardTitle', 'Orca Agent Dashboard'),
++    title: rebrandProductText(
++      translateMain('native.dialog.dashboardTitle', 'Orca Agent Dashboard'),
++      process.platform
++    ),
+     show: false,
+     autoHideMenuBar: true,
+     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
+@@ -222,7 +226,12 @@ export function createOrFocusDashboardPopout(
+   })
+   const updateTitle = (): void => {
+     if (!window.isDestroyed()) {
+-      window.setTitle(translateMain('native.dialog.dashboardTitle', 'Orca Agent Dashboard'))
++      window.setTitle(
++        rebrandProductText(
++          translateMain('native.dialog.dashboardTitle', 'Orca Agent Dashboard'),
++          process.platform
++        )
++      )
+     }
+   }
+   mainI18n.on('languageChanged', updateTitle)
+diff --git a/src/main/window/main-window/main-window-close-lifecycle.ts b/src/main/window/main-window/main-window-close-lifecycle.ts
+index cbcda8fb43e..1e4b6bb6fc7 100644
+--- a/src/main/window/main-window/main-window-close-lifecycle.ts
++++ b/src/main/window/main-window/main-window-close-lifecycle.ts
+@@ -8,6 +8,10 @@ import type { MainWindowFocusLifecycle } from './main-window-focus-lifecycle'
+ import type { MainWindowStateLifecycle } from './main-window-state-lifecycle'
+ import { syncTrafficLightPosition } from './main-window-visual-lifecycle'
+ import { consumeUserQuitWindowClose } from './user-quit-window-close'
++import {
++  getProductDisplayName,
++  rebrandProductText
++} from '../../../shared/app-lifecycle/identity/product-display-name'
+ import {
+   getWindowCloseInFlight,
+   settleRendererPreparationBeforeClose,
+@@ -117,10 +121,10 @@ export function installMainWindowCloseLifecycle(args: {
+     if (nativeSettings.getUI().trayMinimizeNoticeShown !== true) {
+       try {
+         new Notification({
+-          title: 'Orca',
+-          body: translateMain(
+-            'tray.minimizeNotice.body',
+-            'Orca is still running in the system tray'
++          title: getProductDisplayName(process.platform),
++          body: rebrandProductText(
++            translateMain('tray.minimizeNotice.body', 'Orca is still running in the system tray'),
++            process.platform
+           )
+         }).show()
+       } catch {
+diff --git a/src/main/window/workspace-space-window.ts b/src/main/window/workspace-space-window.ts
+index 16fb83d2e85..b400ccf0420 100644
+--- a/src/main/window/workspace-space-window.ts
++++ b/src/main/window/workspace-space-window.ts
+@@ -12,6 +12,7 @@ import type { UIZoomDirection } from '../../shared/app-lifecycle/windows/ui-zoom
+ import type { KeybindingOverrides } from '../../shared/keybindings/types'
+ import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
+ import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
++import { rebrandProductText } from '../../shared/app-lifecycle/identity/product-display-name'
+ 
+ let spaceWindow: BrowserWindow | null = null
+ 
+@@ -59,7 +60,10 @@ export function createOrFocusWorkspaceSpaceWindow(
+     height: 820,
+     minWidth: 700,
+     minHeight: 520,
+-    title: translateMain('native.dialog.spaceTitle', 'Orca Space Beta'),
++    title: rebrandProductText(
++      translateMain('native.dialog.spaceTitle', 'Orca Space Beta'),
++      process.platform
++    ),
+     show: false,
+     autoHideMenuBar: true,
+     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
+@@ -97,7 +101,12 @@ export function createOrFocusWorkspaceSpaceWindow(
+   })
+   const updateTitle = (): void => {
+     if (!window.isDestroyed()) {
+-      window.setTitle(translateMain('native.dialog.spaceTitle', 'Orca Space Beta'))
++      window.setTitle(
++        rebrandProductText(
++          translateMain('native.dialog.spaceTitle', 'Orca Space Beta'),
++          process.platform
++        )
++      )
+     }
+   }
+   mainI18n.on('languageChanged', updateTitle)
+diff --git a/src/renderer/src/i18n/i18n.ts b/src/renderer/src/i18n/i18n.ts
+index 0c97bd991fe..1353eff4297 100644
+--- a/src/renderer/src/i18n/i18n.ts
++++ b/src/renderer/src/i18n/i18n.ts
+@@ -23,6 +23,7 @@ import type { PluginLanguagePackRegistration } from '../../../shared/plugins/art
+ import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+ import { supportedIntlLocale } from './intl-locale-support'
+ import { createOrcaI18n } from '../../../shared/i18n/orca-i18n-instance'
++import { rebrandProductText } from '../../../shared/app-lifecycle/identity/product-display-name'
+ 
+ // Fetch catalogs as data: Chromium caches rejected module imports for the document's lifetime.
+ const NON_DEFAULT_LOCALE_URLS: Record<Exclude<SupportedUiLocale, 'en'>, string> = {
+@@ -88,6 +89,25 @@ const PLAIN_TRANSLATION_CACHE_LIMIT = 5000
+ const plainTranslationCache = new Map<string, string>()
+ let plainTranslationCacheScope = ''
+ 
++// Brand only when the preload reports a platform; tests and contexts without the preload keep upstream copy.
++let uiBrandPlatform: string | undefined
++function getUiBrandPlatform(): string {
++  if (uiBrandPlatform === undefined) {
++    try {
++      uiBrandPlatform =
++        (typeof window === 'undefined' ? undefined : window.api?.platform?.get?.()?.platform) ?? ''
++    } catch {
++      uiBrandPlatform = ''
++    }
++  }
++  return uiBrandPlatform
++}
++
++function brandUiText(text: string): string {
++  const platform = getUiBrandPlatform()
++  return platform === '' ? text : rebrandProductText(text, platform)
++}
++
+ // translate() reads only the active language and its fallbacks, so bundles added for other
+ // languages (catalog prefetch, plugin packs) must not re-render every useTranslate() consumer.
+ let activeResourceVersion = 0
+@@ -122,7 +142,7 @@ export function subscribeTranslationScope(listener: () => void): () => void {
+ 
+ export function translate(key: string, fallback: string, options?: TOptions): string {
+   if (options !== undefined) {
+-    return orcaI18n.translate(key, fallback, options)
++    return brandUiText(orcaI18n.translate(key, fallback, options))
+   }
+   const scope = `${i18n.isInitialized}\0${i18n.language}\0${getTranslationResourceVersion()}`
+   if (
+@@ -137,7 +157,7 @@ export function translate(key: string, fallback: string, options?: TOptions): st
+   if (cached !== undefined) {
+     return cached
+   }
+-  const value = orcaI18n.translate(key, fallback)
++  const value = brandUiText(orcaI18n.translate(key, fallback))
+   plainTranslationCache.set(cacheKey, value)
+   return value
+ }
+diff --git a/src/shared/app-lifecycle/identity/product-display-name.ts b/src/shared/app-lifecycle/identity/product-display-name.ts
+new file mode 100644
+index 00000000000..4203d58eb63
+--- /dev/null
++++ b/src/shared/app-lifecycle/identity/product-display-name.ts
+@@ -0,0 +1,19 @@
++const WINDOWS_PRODUCT_NAME = 'Orcs'
++const UPSTREAM_PRODUCT_NAME = 'Orca'
++
++/** Windows packages ship as Orcs; macOS/Linux keep the upstream Orca brand. */
++export function getProductDisplayName(platform: string): string {
++  return platform === 'win32' ? WINDOWS_PRODUCT_NAME : UPSTREAM_PRODUCT_NAME
++}
++
++/** Swap the upstream brand inside user-visible copy on rebranded platforms. */
++export function rebrandProductText(text: string, platform: string): string {
++  const productName = getProductDisplayName(platform)
++  if (productName === UPSTREAM_PRODUCT_NAME) {
++    return text
++  }
++  return text
++    .replace(/\bOrca’s\b/g, `${productName}’`)
++    .replace(/\bOrca['’]s\b/g, `${productName}'`)
++    .replace(/\bOrca\b/g, productName)
 +}
 diff --git a/src/shared/updater/release-channel.ts b/src/shared/updater/release-channel.ts
 index 3353c8fe2fb..b4f9a1fefe8 100644
