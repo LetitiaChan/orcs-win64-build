@@ -11,7 +11,7 @@ function Fail([string]$Message) {
   exit 1
 }
 
-$installer = Join-Path $DistDir 'orca-windows-setup.exe'
+$installer = Join-Path $DistDir 'orcs-windows-setup.exe'
 $latestYml = Join-Path $DistDir 'latest.yml'
 $appExe = Join-Path $DistDir 'win-unpacked/Orcs.exe'
 $binDir = Join-Path $DistDir 'win-unpacked/resources/bin'

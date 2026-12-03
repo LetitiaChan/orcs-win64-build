@@ -188,7 +188,7 @@ jobs:
         with:
           name: win64-installer
           path: |
-            source/dist/orca-windows-setup.exe
+            source/dist/orcs-windows-setup.exe
             source/dist/latest.yml
           retention-days: 14
 
@@ -220,9 +220,9 @@ jobs:
             echo "Release $RELEASE_TAG already exists; nothing to do."
             exit 0
           fi
-          sha256="$(sha256sum artifacts/orca-windows-setup.exe | cut -d' ' -f1)"
+          sha256="$(sha256sum artifacts/orcs-windows-setup.exe | cut -d' ' -f1)"
           gh release create "$RELEASE_TAG" \
-            artifacts/orca-windows-setup.exe \
+            artifacts/orcs-windows-setup.exe \
             artifacts/latest.yml \
             --repo "$GITHUB_REPOSITORY" \
             --title "Orcs Win64 ${VERSION}" \

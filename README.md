@@ -13,7 +13,7 @@
   5. 安装桌面与 `mobile/` 依赖；
   6. `pnpm run build:desktop` → `ensure:electron-runtime` → `electron-builder --win --x64`；
   7. 运行 `scripts/verify-win64.ps1` 验收；
-  8. 在本仓库创建 release tag `orcs-v<版本>`（例如 `orcs-v1.4.287`）并上传安装包与 `latest.yml`。
+  8. 在本仓库创建 release tag `orcs-v<版本>`（例如 `orcs-v1.4.287`）并上传安装包 `orcs-windows-setup.exe` 与 `latest.yml`。
 - **幂等**：本仓库已存在同名 release tag 就跳过；构建失败不建 tag，下一轮自动重试。
 
 ## 手动触发
@@ -59,8 +59,8 @@ CI 先严格 `git apply`；失败时读取 `patches/orcs-win64.base`（补丁基
 - **2026-11-30，v1.4.284**：补丁重建后构建成功（run 46445225368）。
   - 安装包 `203,782,090` 字节，SHA256 `a873c9b49b76a6f1d5487d6c1bac08145cd42030132915eff4e93c4db62fdaf2`。
   - 补丁精简为 **16 个文件**（移除纯注释 hunk），新增 `patches/codebuddy-win64.base` 与 3-way 兜底。
-- **2026-12-03，品牌改名 Orcs**：Windows 定制品牌 Codebuddy → Orcs（`Orcs.exe`、`orcs.cmd`、`bin.orcs`、`ORCS_UPDATES_DISABLED`）。补丁改为 `patches/orcs-win64.patch`（基线 v1.4.287，22 个文件），已在本机 v1.4.287 干净树上验证 `git apply --check` 通过。新 release tag 加 `orcs-` 前缀（`orcs-v1.4.287`）；旧 `v1.4.281`~`v1.4.287` 的 Codebuddy 品牌 Release 已标为 pre-release，更新器通过 `isOrcsReleaseTag` 过滤掉它们。安装/卸载/进程探测继续兼容旧 `Codebuddy.exe`。
-- **2026-12-03，仓库改名并公开**：`LetitiaChan/codebuddy-win64-build` → `LetitiaChan/orcs-win64-build`，并转为 public，使 electron-updater 能匿名拉取 `latest.yml` 与安装包。
+- **2026-12-03，品牌统一为 Orcs**：Windows 包名、可执行名、CLI shim 与安装包名统一为 Orcs（`Orcs.exe`、`orcs.cmd`、`orcs-windows-setup.exe`、`bin.orcs`）。补丁为 `patches/orcs-win64.patch`（基线 v1.4.287，27 个文件），已在 v1.4.287 干净树上验证 `git apply --check` 与 `tsc --noEmit`。release tag 前缀 `orcs-v`；旧 `v1.4.281`~`v1.4.287` 的 Release 已标为 pre-release，由 `isOrcsReleaseTag` 过滤。安装/卸载/进程探测继续兼容旧安装名。
+- **2026-12-03，仓库改名并公开**：构建仓库迁至 `LetitiaChan/orcs-win64-build`，并转为 public，使 electron-updater 能匿名拉取 `latest.yml` 与安装包。同日启用更新检查（`ORCS_UPDATES_DISABLED = false`）。
 
 ## 自动更新
 
@@ -79,7 +79,7 @@ CI 先严格 `git apply`；失败时读取 `patches/orcs-win64.base`（补丁基
 
 ```text
 .github/workflows/win64-release.yml   构建与发布流程
-patches/orcs-win64.patch              产品定制补丁（22 个文件，含应用图标）
+patches/orcs-win64.patch              产品定制补丁（27 个文件，含应用图标与更新源）
 patches/orcs-win64.base               补丁基线 tag（3-way 兜底用）
 overlay/resources/win32/bin/          新增文件（orcs.cmd）
 scripts/set-package-bin.mjs           注入 bin.orcs

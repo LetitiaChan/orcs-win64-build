@@ -1,8 +1,17 @@
 diff --git a/config/electron-builder.config.cjs b/config/electron-builder.config.cjs
-index 5b7942c45ed..e750ad32574 100644
+index 5b7942c45ed..d1847b8f3cf 100644
 --- a/config/electron-builder.config.cjs
 +++ b/config/electron-builder.config.cjs
-@@ -150,6 +150,12 @@ const devChannelBuildVersion = isHourlyChannel
+@@ -99,7 +99,7 @@ const {
+ const { assertNotDarkBuild } = require('./dark-build-switches.cjs')
+ const {
+   applyWindowsInstallerArchiveFilter,
+-  getWindowsInstallerArtifactName,
++  getWindowsInstallerArtifactName: getUpstreamWindowsInstallerArtifactName,
+   getWindowsUpdateChannelPublishOptions
+ } = require('./windows-package-architecture.cjs')
+ 
+@@ -150,6 +150,18 @@ const devChannelBuildVersion = isHourlyChannel
  // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
  const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
  const appId = 'com.stablyai.orca'
@@ -12,10 +21,16 @@ index 5b7942c45ed..e750ad32574 100644
 +  requestedTargets.some((arg) => arg.startsWith('--win')) ||
 +  (requestedTargets.length === 0 && process.platform === 'win32')
 +const productName = isWindowsPackagingTarget ? 'Orcs' : 'Orca'
++// Orcs Windows installers are unsigned local/CI releases, so they can carry the product name;
++// upstream keeps orca-windows-setup.exe because SignPath matches that literal name.
++function getWindowsInstallerArtifactName() {
++  const base = getUpstreamWindowsInstallerArtifactName(process.env)
++  return isWindowsPackagingTarget ? base.replace(/^orca-windows-setup/, 'orcs-windows-setup') : base
++}
  const featureWallResources = {
    from: 'resources/onboarding/feature-wall',
    to: 'onboarding/feature-wall'
-@@ -302,7 +308,7 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
+@@ -302,7 +314,7 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
  /** @type {import('electron-builder').Configuration} */
  module.exports = {
    appId,
@@ -24,7 +39,7 @@ index 5b7942c45ed..e750ad32574 100644
    protocols: [{ name: 'Orca', schemes: ['orca'] }],
    releaseInfo: createUpdateManifestReleaseInfo(),
    toolsets: { appimage: '1.0.3' },
-@@ -754,22 +760,31 @@ module.exports = {
+@@ -754,22 +766,31 @@ module.exports = {
      }
    },
    win: {
@@ -61,7 +76,7 @@ index 5b7942c45ed..e750ad32574 100644
        {
          from: 'native/windows-cli-launcher/.build/orca.exe',
          to: 'bin/orca.exe'
-@@ -1008,8 +1023,9 @@ module.exports = {
+@@ -1008,8 +1029,9 @@ module.exports = {
    npmRebuild: true,
    publish: {
      provider: 'github',
