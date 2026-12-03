@@ -59,7 +59,8 @@ CI 先严格 `git apply`；失败时读取 `patches/orcs-win64.base`（补丁基
 - **2026-11-30，v1.4.284**：补丁重建后构建成功（run 46445225368）。
   - 安装包 `203,782,090` 字节，SHA256 `a873c9b49b76a6f1d5487d6c1bac08145cd42030132915eff4e93c4db62fdaf2`。
   - 补丁精简为 **16 个文件**（移除纯注释 hunk），新增 `patches/codebuddy-win64.base` 与 3-way 兜底。
-- **2026-12-03，品牌改名 Orcs**：Windows 定制品牌 Codebuddy → Orcs（`Orcs.exe`、`orcs.cmd`、`bin.orcs`、`ORCS_UPDATES_DISABLED`）。补丁改为 `patches/orcs-win64.patch`（基线 v1.4.287，22 个文件），已在本机 v1.4.287 干净树上验证 `git apply --check` 通过。新 release tag 加 `orcs-` 前缀（`orcs-v1.4.287`），旧 `v1.4.281`~`v1.4.287` 的 Codebuddy 品牌 Release 保留不动；安装/卸载/进程探测继续兼容旧 `Codebuddy.exe`。
+- **2026-12-03，品牌改名 Orcs**：Windows 定制品牌 Codebuddy → Orcs（`Orcs.exe`、`orcs.cmd`、`bin.orcs`、`ORCS_UPDATES_DISABLED`）。补丁改为 `patches/orcs-win64.patch`（基线 v1.4.287，22 个文件），已在本机 v1.4.287 干净树上验证 `git apply --check` 通过。新 release tag 加 `orcs-` 前缀（`orcs-v1.4.287`）；旧 `v1.4.281`~`v1.4.287` 的 Codebuddy 品牌 Release 已标为 pre-release，更新器通过 `isOrcsReleaseTag` 过滤掉它们。安装/卸载/进程探测继续兼容旧 `Codebuddy.exe`。
+- **2026-12-03，仓库改名并公开**：`LetitiaChan/codebuddy-win64-build` → `LetitiaChan/orcs-win64-build`，并转为 public，使 electron-updater 能匿名拉取 `latest.yml` 与安装包。
 
 ## 自动更新
 
