@@ -45632,10 +45632,10 @@ index ccb97c7f643..1412f1fbfcc 100644
    const servedAppImage = environment[ORCA_SERVE_APPIMAGE_ENV]
    return [
 diff --git a/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts b/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
-index 417cd24abc1..b271ad14863 100644
+index 9bb7f84dfef..38fb1c3e3cd 100644
 --- a/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
 +++ b/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
-@@ -296,13 +296,13 @@ export class LoadedCohortMigrationOperations {
+@@ -304,13 +304,13 @@ export class LoadedCohortMigrationOperations {
          telemetry: {
            ...existing,
            existedBeforeTelemetryRelease: resolvedExistedBefore,
@@ -46562,12 +46562,12 @@ index d1be0d21d80..8f73fa509d0 100644
    }
    mainI18n.on('languageChanged', updateTitle)
 diff --git a/src/renderer/src/app-shell/updates/updater-message-copy.ts b/src/renderer/src/app-shell/updates/updater-message-copy.ts
-index 09919a308c0..58d0b28c6e0 100644
+index b895cd9fe60..fff1aa42e5d 100644
 --- a/src/renderer/src/app-shell/updates/updater-message-copy.ts
 +++ b/src/renderer/src/app-shell/updates/updater-message-copy.ts
-@@ -44,6 +44,18 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
-       'updates.failure.updateServerUnreachable',
-       UPDATER_FAILURE_COPY.updateServerUnreachable
+@@ -49,6 +49,18 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
+       'updates.failure.daemonProtocolDowngrade',
+       UPDATER_FAILURE_COPY.daemonProtocolDowngrade
      ),
 +  updateApiRateLimited: () =>
 +    translate('updates.failure.updateApiRateLimited', UPDATER_FAILURE_COPY.updateApiRateLimited),
@@ -46641,10 +46641,10 @@ index 0c97bd991fe..1353eff4297 100644
    return value
  }
 diff --git a/src/renderer/src/i18n/locales/en.json b/src/renderer/src/i18n/locales/en.json
-index 7ae4c1b8d9e..8645c28f336 100644
+index bc5b3344d96..82fdf0139f9 100644
 --- a/src/renderer/src/i18n/locales/en.json
 +++ b/src/renderer/src/i18n/locales/en.json
-@@ -25276,6 +25276,11 @@
+@@ -25356,6 +25356,11 @@
          "sentNotesStillListed": "Notes sent, but they're still in the list.",
          "removeSentNotes": "Remove"
        }
@@ -46656,10 +46656,10 @@ index 7ae4c1b8d9e..8645c28f336 100644
      }
    },
    "dashboardPopout": {
-@@ -26985,6 +26990,9 @@
-       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
+@@ -27106,6 +27111,9 @@
        "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
        "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
+       "daemonProtocolDowngrade": "This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.",
 +      "updateApiRateLimited": "GitHub's update API is rate-limited right now. Try again in a few minutes, or run `gh auth login` so Orca can use your account's higher limit.",
 +      "updateApiRateLimitedSignedIn": "GitHub's update API is rate-limited right now. Try again when the quota resets.",
 +      "releaseListRateLimited": "GitHub's update API is rate-limited right now.",
@@ -46667,10 +46667,10 @@ index 7ae4c1b8d9e..8645c28f336 100644
        "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
        "linuxPackageMissing": "The downloaded package is no longer in the update cache. Download the update again, or get it from the official release page.",
 diff --git a/src/renderer/src/i18n/locales/zh.json b/src/renderer/src/i18n/locales/zh.json
-index e7653f7cf27..16946f3c4ba 100644
+index 34e4aadcc8d..f6fa36d90a5 100644
 --- a/src/renderer/src/i18n/locales/zh.json
 +++ b/src/renderer/src/i18n/locales/zh.json
-@@ -23731,6 +23731,11 @@
+@@ -23718,6 +23718,11 @@
          "sentNotesStillListed": "备注已发送，但仍在列表中。",
          "removeSentNotes": "移除"
        }
@@ -46682,10 +46682,10 @@ index e7653f7cf27..16946f3c4ba 100644
      }
    },
    "dashboardPopout": {
-@@ -26190,6 +26195,9 @@
-     "failure": {
+@@ -26202,6 +26207,9 @@
        "releaseNotReady": "此设备暂时还无法获取更新的版本。请稍后再检查",
        "updateServerUnreachable": "无法连接更新服务器。请几分钟后重试",
+       "daemonProtocolDowngrade": "此版本使用的终端服务可能比当前 Orca 更旧，在此安装可能会中断已打开的终端和聊天。如仍要使用，请关闭终端和聊天，退出 Orca，然后从其版本发布页面手动安装",
 +      "updateApiRateLimited": "GitHub 更新接口当前被限流。请几分钟后重试，或运行 `gh auth login` 让 Orca 使用你账号的更高配额。",
 +      "updateApiRateLimitedSignedIn": "GitHub 更新接口当前被限流。请等配额重置后再试。",
 +      "releaseListRateLimited": "GitHub 更新接口当前被限流。",
@@ -46778,13 +46778,13 @@ index 3353c8fe2fb..8eee3753838 100644
  }
  
 diff --git a/src/shared/updater/updater-failure-copy.ts b/src/shared/updater/updater-failure-copy.ts
-index 28825583129..b97b67f0f3e 100644
+index 6df8245d0a9..580b0cb4fa0 100644
 --- a/src/shared/updater/updater-failure-copy.ts
 +++ b/src/shared/updater/updater-failure-copy.ts
-@@ -7,6 +7,12 @@ export const UPDATER_FAILURE_COPY = {
-     'Orca could not save the current window before restarting. Try installing the update again.',
-   releaseNotReady: "A newer release isn't available for this device yet. Check again later.",
+@@ -9,6 +9,12 @@ export const UPDATER_FAILURE_COPY = {
    updateServerUnreachable: "Couldn't reach the update server. Try again in a few minutes.",
+   daemonProtocolDowngrade:
+     'This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.',
 +  updateApiRateLimited:
 +    "GitHub's update API is rate-limited right now. Try again in a few minutes, or run `gh auth login` so Orca can use your account's higher limit.",
 +  updateApiRateLimitedSignedIn:
