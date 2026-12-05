@@ -70,6 +70,8 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
+    outputs:
+      refreshed: ${{ steps.apply.outputs.refreshed }}
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -90,6 +92,7 @@ jobs:
           git -C source checkout -f HEAD -- .
 
       - name: Apply Orcs customization
+        id: apply
         shell: bash
         run: |
           set -euo pipefail
@@ -107,8 +110,12 @@ jobs:
             {
               echo '### Patch applied with a 3-way merge'
               echo ''
-              echo "Plain apply failed against ${{ needs.detect.outputs.tag }}; refresh \`patches/orcs-win64.patch\` and \`patches/orcs-win64.base\`."
+              echo "Plain apply failed against ${{ needs.detect.outputs.tag }}; the refreshed patch will be committed after a successful release."
             } >> "$GITHUB_STEP_SUMMARY"
+            mkdir -p ../refreshed-patch
+            git diff --binary HEAD > ../refreshed-patch/orcs-win64.patch
+            printf '%s\n' "${{ needs.detect.outputs.tag }}" > ../refreshed-patch/orcs-win64.base
+            echo "refreshed=true" >> "$GITHUB_OUTPUT"
           fi
           cp ../overlay/resources/win32/bin/orcs.cmd resources/win32/bin/orcs.cmd
           node ../scripts/set-package-bin.mjs package.json
@@ -192,6 +199,14 @@ jobs:
             source/dist/latest.yml
           retention-days: 14
 
+      - name: Upload refreshed patch
+        if: steps.apply.outputs.refreshed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: refreshed-patch
+          path: refreshed-patch/
+          retention-days: 14
+
   publish:
     needs: [detect, build]
     if: needs.detect.outputs.should_build == 'true' && needs.build.result == 'success'
@@ -201,11 +216,23 @@ jobs:
       contents: write
       issues: write
     steps:
+      - name: Checkout build harness
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
       - name: Download installer
         uses: actions/download-artifact@v4
         with:
           name: win64-installer
           path: artifacts
+
+      - name: Download refreshed patch
+        if: needs.build.outputs.refreshed == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: refreshed-patch
+          path: refreshed-patch
 
       - name: Create GitHub Release
         shell: bash
@@ -231,6 +258,25 @@ jobs:
           Unsigned Windows x64 installer built from the upstream release tag with the Orcs customization patch.
 
           SHA256: \`${sha256}\`"
+
+      - name: Persist refreshed patch
+        if: needs.build.outputs.refreshed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp refreshed-patch/orcs-win64.patch patches/orcs-win64.patch
+          cp refreshed-patch/orcs-win64.base patches/orcs-win64.base
+          rm -rf refreshed-patch
+          if git diff --quiet -- patches/orcs-win64.patch patches/orcs-win64.base; then
+            echo "No patch changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add patches/orcs-win64.patch patches/orcs-win64.base
+          git commit -m "Refresh the Orcs patch on ${{ needs.detect.outputs.tag }}"
+          git pull --rebase origin "${{ github.ref_name }}"
+          git push origin "HEAD:${{ github.ref_name }}"
 
       - name: Close resolved failure issues
         if: success()

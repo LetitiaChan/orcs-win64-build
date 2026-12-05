@@ -7,7 +7,7 @@
 - 每 2 小时检查一次上游最新正式 Release（`releases/latest`，自动排除 pre-release）。
 - 发现新版本后：
   1. 浅克隆上游对应 tag 到 `source/`；
-  2. 应用 `patches/orcs-win64.patch`；
+  2. 应用 `patches/orcs-win64.patch`（3-way 合并成功时，发布后自动刷新补丁）；
   3. 复制 `overlay/resources/win32/bin/orcs.cmd`；
   4. 用 `scripts/set-package-bin.mjs` 给 `package.json` 增加 `bin.orcs`；
   5. 安装桌面与 `mobile/` 依赖；
@@ -30,10 +30,10 @@ gh workflow run win64-release.yml -f tag=v1.4.281
 
 CI 先严格 `git apply`；失败时读取 `patches/orcs-win64.base`（补丁基线 tag），拉取该 tag 的原始文件后改用 `git apply --3way` 做三方合并：
 
-- 只是上下文漂移 → 自动合并，构建继续，并在 run summary 里提示刷新补丁；
+- 只是上下文漂移 → 自动合并，构建继续；**发布成功后自动把合并结果写回 `patches/orcs-win64.patch`，并把 `.base` 更新为本次构建的 tag**（`publish` job 自动提交推送）；
 - 真正改到同一处 → 仍然显式失败，不会静默产出错误包。
 
-上游文件变化导致补丁打不上时，需要：
+只有出现真正的冲突时才需要手工处理：
 
 1. 在本地把补丁重放到新 tag（`git apply --reject` 后手工修正 `.rej`，或直接 `git apply --3way`）；
 2. 重新生成 `patches/orcs-win64.patch`，并把 `patches/orcs-win64.base` 更新为新 tag；
@@ -79,7 +79,7 @@ CI 先严格 `git apply`；失败时读取 `patches/orcs-win64.base`（补丁基
 
 ```text
 .github/workflows/win64-release.yml   构建与发布流程
-patches/orcs-win64.patch              产品定制补丁（27 个文件，含应用图标与更新源）
+patches/orcs-win64.patch              产品定制补丁（50 个文件，含应用图标与更新源）
 patches/orcs-win64.base               补丁基线 tag（3-way 兜底用）
 overlay/resources/win32/bin/          新增文件（orcs.cmd）
 scripts/set-package-bin.mjs           注入 bin.orcs
