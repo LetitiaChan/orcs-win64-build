@@ -1,8 +1,8 @@
 diff --git a/config/electron-builder.config.cjs b/config/electron-builder.config.cjs
-index 5b7942c45ed..d1847b8f3cf 100644
+index b30a8a15b73..66d5e31ca0c 100644
 --- a/config/electron-builder.config.cjs
 +++ b/config/electron-builder.config.cjs
-@@ -99,7 +99,7 @@ const {
+@@ -100,7 +100,7 @@ const {
  const { assertNotDarkBuild } = require('./dark-build-switches.cjs')
  const {
    applyWindowsInstallerArchiveFilter,
@@ -11,7 +11,7 @@ index 5b7942c45ed..d1847b8f3cf 100644
    getWindowsUpdateChannelPublishOptions
  } = require('./windows-package-architecture.cjs')
  
-@@ -150,6 +150,18 @@ const devChannelBuildVersion = isHourlyChannel
+@@ -151,6 +151,18 @@ const devChannelBuildVersion = isHourlyChannel
  // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
  const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
  const appId = 'com.stablyai.orca'
@@ -30,7 +30,7 @@ index 5b7942c45ed..d1847b8f3cf 100644
  const featureWallResources = {
    from: 'resources/onboarding/feature-wall',
    to: 'onboarding/feature-wall'
-@@ -302,7 +314,7 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
+@@ -309,7 +321,7 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
  /** @type {import('electron-builder').Configuration} */
  module.exports = {
    appId,
@@ -39,7 +39,7 @@ index 5b7942c45ed..d1847b8f3cf 100644
    protocols: [{ name: 'Orca', schemes: ['orca'] }],
    releaseInfo: createUpdateManifestReleaseInfo(),
    toolsets: { appimage: '1.0.3' },
-@@ -754,22 +766,31 @@ module.exports = {
+@@ -789,23 +801,32 @@ module.exports = {
      }
    },
    win: {
@@ -60,6 +60,7 @@ index 5b7942c45ed..d1847b8f3cf 100644
 +    ...(isWinDevChannel || isWindowsPackagingTarget ? { verifyUpdateCodeSignature: false } : {}),
      extraResources: [
        ...commonExtraResources,
+       ...createPlatformRustHelperResources('win32'),
        ...windowsRuntimeResources,
 +      {
 +        from: 'resources/win32/bin/orcs.cmd',
@@ -76,7 +77,7 @@ index 5b7942c45ed..d1847b8f3cf 100644
        {
          from: 'native/windows-cli-launcher/.build/orca.exe',
          to: 'bin/orca.exe'
-@@ -1008,8 +1029,9 @@ module.exports = {
+@@ -1049,8 +1070,9 @@ module.exports = {
    npmRebuild: true,
    publish: {
      provider: 'github',
@@ -283,7 +284,7 @@ index eb66b08d0e8..a51ca8b307d 100644
      resource.set("InternalName", &filename);
      resource.set("OriginalFilename", &filename);
 diff --git a/native/windows-cli-launcher/src/main.rs b/native/windows-cli-launcher/src/main.rs
-index 3ea19c6a502..90260a3f07a 100644
+index 2928dd21485..677f87e9d01 100644
 --- a/native/windows-cli-launcher/src/main.rs
 +++ b/native/windows-cli-launcher/src/main.rs
 @@ -40,24 +40,27 @@ fn main() {
@@ -45576,6 +45577,32 @@ index 5bb5eb99e6a..8e97b0cf86e 100644
    }
    return null
  }
+diff --git a/src/main/i18n/main-i18n.ts b/src/main/i18n/main-i18n.ts
+index 494f5d9efd1..aba7c16f1c3 100644
+--- a/src/main/i18n/main-i18n.ts
++++ b/src/main/i18n/main-i18n.ts
+@@ -1,7 +1,8 @@
+ import { getSystemLanguageDetection } from './system-language'
+-import type { i18n as I18nInstance } from 'i18next'
++import type { TOptions, i18n as I18nInstance } from 'i18next'
+ 
+ import { createOrcaI18n } from '../../shared/i18n/orca-i18n-instance'
++import { rebrandProductText } from '../../shared/app-lifecycle/identity/product-display-name'
+ import {
+   DEFAULT_UI_LOCALE,
+   resolveUiLocale,
+@@ -38,7 +39,10 @@ const orcaI18n = createOrcaI18n({
+ })
+ 
+ export const mainI18n: I18nInstance = orcaI18n.i18n
+-export const translateMain = orcaI18n.translate
++const translateMainUpstream = orcaI18n.translate
++/** Main's menus, dialogs and notifications follow the renderer's platform rebrand. */
++export const translateMain = (key: string, fallback: string, options?: TOptions): string =>
++  rebrandProductText(translateMainUpstream(key, fallback, options), process.platform)
+ export const setMainPluginLanguagePacks = orcaI18n.setPluginLanguagePacks
+ 
+ export function getMainSystemLocale(): string {
 diff --git a/src/main/orcad/browser-providers/orcad-browser-provider.ts b/src/main/orcad/browser-providers/orcad-browser-provider.ts
 index ccb97c7f643..1412f1fbfcc 100644
 --- a/src/main/orcad/browser-providers/orcad-browser-provider.ts
@@ -45605,10 +45632,10 @@ index ccb97c7f643..1412f1fbfcc 100644
    const servedAppImage = environment[ORCA_SERVE_APPIMAGE_ENV]
    return [
 diff --git a/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts b/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
-index e44e6da7875..8559db8d152 100644
+index 417cd24abc1..b271ad14863 100644
 --- a/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
 +++ b/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
-@@ -282,13 +282,13 @@ export class LoadedCohortMigrationOperations {
+@@ -296,13 +296,13 @@ export class LoadedCohortMigrationOperations {
          telemetry: {
            ...existing,
            existedBeforeTelemetryRelease: resolvedExistedBefore,
@@ -45624,6 +45651,47 @@ index e44e6da7875..8559db8d152 100644
            installId: validId ? installId : randomUUID(),
            onboardingAgentSurfaceCohort: validId
              ? inherited
+diff --git a/src/main/startup/gpu-recovery/gpu-lifecycle.ts b/src/main/startup/gpu-recovery/gpu-lifecycle.ts
+index 7b099d0d90f..b8d0c10028d 100644
+--- a/src/main/startup/gpu-recovery/gpu-lifecycle.ts
++++ b/src/main/startup/gpu-recovery/gpu-lifecycle.ts
+@@ -1,4 +1,5 @@
+ import { app, type BrowserWindow } from 'electron'
++import { getProductDisplayName } from '../../../shared/app-lifecycle/identity/product-display-name'
+ import { relaunchApp } from '../quit/app-relaunch'
+ import { destroySystemTray } from '../../tray/system-tray'
+ import { applyGpuFallbackCommandLineSwitches } from './gpu-fallback-switches'
+@@ -81,7 +82,7 @@ export function createGpuCrashDiagnosticsRecorder(): LazyGpuCrashDiagnosticsReco
+ export function updateGpuAccelerationAboutPanel(): void {
+   app.setAboutPanelOptions(
+     createGpuAccelerationAboutPanelOptions({
+-      appName: app.name,
++      appName: getProductDisplayName(process.platform),
+       appVersion: app.getVersion(),
+       platform: process.platform,
+       gpuFallbackActive: state.gpuFallbackActiveThisLaunch,
+diff --git a/src/main/startup/profile-startup/dev-instance-identity.ts b/src/main/startup/profile-startup/dev-instance-identity.ts
+index 125b24133f2..5845888e18e 100644
+--- a/src/main/startup/profile-startup/dev-instance-identity.ts
++++ b/src/main/startup/profile-startup/dev-instance-identity.ts
+@@ -1,6 +1,7 @@
+ import { createHash } from 'node:crypto'
+ import path from 'node:path'
+ import type { AppIdentity } from '../../../shared/app-lifecycle/identity/app-identity'
++import { getProductDisplayName } from '../../../shared/app-lifecycle/identity/product-display-name'
+ 
+ const BASE_APP_NAME = 'Orca'
+ const BASE_APP_USER_MODEL_ID = 'com.stablyai.orca'
+@@ -56,7 +57,8 @@ export function getDevInstanceIdentity(
+ ): DevInstanceIdentity {
+   if (!isDev) {
+     return {
+-      name: BASE_APP_NAME,
++      // Display name only; appName below keeps Keychain and userData paths stable.
++      name: getProductDisplayName(process.platform),
+       appName: BASE_APP_NAME,
+       isDev: false,
+       devLabel: null,
 diff --git a/src/main/tray/system-tray.ts b/src/main/tray/system-tray.ts
 index fca000e156a..2d8677e3130 100644
 --- a/src/main/tray/system-tray.ts
@@ -45792,22 +45860,19 @@ index 02821ad3aab..cb1b085f711 100644
              userInitiated: true
            })
 diff --git a/src/main/updater/lifecycle/updater-menu-checks.ts b/src/main/updater/lifecycle/updater-menu-checks.ts
-index e870f1b6436..09b1a4a9880 100644
+index 2b0b3041929..826f1f48baa 100644
 --- a/src/main/updater/lifecycle/updater-menu-checks.ts
 +++ b/src/main/updater/lifecycle/updater-menu-checks.ts
-@@ -1,7 +1,10 @@
+@@ -1,7 +1,7 @@
  import { app } from 'electron'
  import { isMacInstallRequested } from '../mac-install/updater-mac-install'
  import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 -import type { ReleaseChannel } from '../../../shared/updater/release-channel'
-+import {
-+  ORCS_UPDATES_DISABLED,
-+  type ReleaseChannel
-+} from '../../../shared/updater/release-channel'
++import { ORCS_UPDATES_DISABLED, type ReleaseChannel } from '../../../shared/updater/release-channel'
  import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
  import { isTeamUpdatesDisabled, managesUpdates } from '../releases/updater-release-policy'
- import { UpdaterScheduling } from './updater-scheduling'
-@@ -9,6 +12,13 @@ import { isPendingTeamRestart } from './updater-state'
+ import { resolveHostPinnedRemoteTarget } from '../releases/updater-pinned-remote-target'
+@@ -14,6 +14,13 @@ import type { UpdateCheckVariant } from './updater-types'
  
  export abstract class UpdaterMenuChecks extends UpdaterScheduling {
    protected checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
@@ -45822,7 +45887,7 @@ index e870f1b6436..09b1a4a9880 100644
        this.pendingQuitAndInstallTimer ||
        this.quitAndInstallInProgress ||
 diff --git a/src/main/updater/lifecycle/updater-scheduling.ts b/src/main/updater/lifecycle/updater-scheduling.ts
-index f927cb8bcea..03f05a20c37 100644
+index f927cb8bcea..e8bc3723806 100644
 --- a/src/main/updater/lifecycle/updater-scheduling.ts
 +++ b/src/main/updater/lifecycle/updater-scheduling.ts
 @@ -10,6 +10,7 @@ import {
@@ -45833,31 +45898,31 @@ index f927cb8bcea..03f05a20c37 100644
  
  export abstract class UpdaterScheduling extends UpdaterCheckFailure {
    protected getAutomaticRetryInterval(): number {
-@@ -17,6 +18,9 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
-   }
- 
-   protected scheduleAutomaticUpdateCheck(delayMs: number): void {
+@@ -21,6 +22,9 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
+       this.clearAutomaticUpdateTimers()
+       return
+     }
 +    if (ORCS_UPDATES_DISABLED) {
 +      return
 +    }
-     if (!this.areBackgroundUpdateChecksEnabled()) {
-       this.clearAutomaticUpdateTimers()
-       return
-@@ -54,6 +58,9 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
-   protected runBackgroundUpdateCheck(
-     nudgeId: string | null = this.getPersistedPendingUpdateNudgeId()
-   ): boolean {
-+    if (ORCS_UPDATES_DISABLED) {
-+      return false
-+    }
+     let effectiveDelayMs = delayMs
+     // The retry constant identifies all retry-cadence callers, keeping backoff centralized.
+     if (delayMs === AUTO_UPDATE_RETRY_INTERVAL_MS) {
+@@ -57,6 +61,9 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
      if (!this.areBackgroundUpdateChecksEnabled()) {
        return false
      }
++    if (ORCS_UPDATES_DISABLED) {
++      return false
++    }
+     if (
+       this.pendingQuitAndInstallTimer ||
+       this.quitAndInstallInProgress ||
 diff --git a/src/main/updater/lifecycle/updater-setup.ts b/src/main/updater/lifecycle/updater-setup.ts
-index ddf129ad9aa..60871824b14 100644
+index b93d981e136..18d35ce66d9 100644
 --- a/src/main/updater/lifecycle/updater-setup.ts
 +++ b/src/main/updater/lifecycle/updater-setup.ts
-@@ -35,7 +35,7 @@ import type {
+@@ -36,7 +36,7 @@ import type {
    UpdateInstallMode,
    UpdateInstallTrigger
  } from './updater-state'
@@ -45866,17 +45931,27 @@ index ddf129ad9aa..60871824b14 100644
  
  export type UpdaterSetupOptions = {
    getMainWindow?: () => BrowserWindow | null
-@@ -215,9 +215,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
+@@ -223,16 +223,14 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
+       Object.assign(autoUpdater, { installDirectory })
+     }
  
-     // Security: never re-add a verifyUpdateCodeSignature override — a no-op disables electron-updater's built-in Authenticode check and accepts any installer.
-     if (this.activeUpdateSource === 'release') {
+-    // Security: never re-add a verifyUpdateCodeSignature override — a no-op disables electron-updater's built-in Authenticode check and accepts any installer.
+-    if (this.activeUpdateSource === 'release') {
 -      autoUpdater.setFeedURL(
 -        getGenericUpdateFeedOptions('https://github.com/stablyai/orca/releases/latest/download')
 -      )
-+      autoUpdater.setFeedURL(getLatestReleaseFeedOptions())
-     }
+-    }
      if (this.autoUpdaterInitialized) {
        return
+     }
+     this.autoUpdaterInitialized = true
++    // Security: never re-add a verifyUpdateCodeSignature override — it disables electron-updater's Authenticode check.
++    if (this.activeUpdateSource === 'release') {
++      autoUpdater.setFeedURL(getLatestReleaseFeedOptions())
++    }
+     autoUpdater.on('login', handleElectronUpdaterProxyLogin)
+ 
+     let previousPolicy = this.getTeamUpdatePolicy?.()
 diff --git a/src/main/updater/lifecycle/updater-state.ts b/src/main/updater/lifecycle/updater-state.ts
 index a0b8f9dd171..315c07b8ec4 100644
 --- a/src/main/updater/lifecycle/updater-state.ts
@@ -45894,7 +45969,7 @@ index a0b8f9dd171..315c07b8ec4 100644
  export type UpdateInstallMode =
    | 'interactive'
 diff --git a/src/main/updater/lifecycle/windows-update-install-directory.ts b/src/main/updater/lifecycle/windows-update-install-directory.ts
-index 6cc57188778..6ff99a8b404 100644
+index 7f7f9865d5e..760448c361d 100644
 --- a/src/main/updater/lifecycle/windows-update-install-directory.ts
 +++ b/src/main/updater/lifecycle/windows-update-install-directory.ts
 @@ -1,13 +1,19 @@
@@ -45930,108 +46005,90 @@ index 6cc57188778..6ff99a8b404 100644
        return false
      }
      return entries.every((entry) =>
-diff --git a/src/main/updater/releases/updater-older-releases.ts b/src/main/updater/releases/updater-older-releases.ts
-new file mode 100644
-index 00000000000..eb441177b50
---- /dev/null
-+++ b/src/main/updater/releases/updater-older-releases.ts
-@@ -0,0 +1,43 @@
-+// Earlier releases come from the REST list, whose anonymous quota is small; a 403 holds the update
-+// rather than offering a release the delay window cannot judge.
+diff --git a/src/main/updater/releases/updater-latest-stable-release.ts b/src/main/updater/releases/updater-latest-stable-release.ts
+index 4e2d87b7dbb..714f3843096 100644
+--- a/src/main/updater/releases/updater-latest-stable-release.ts
++++ b/src/main/updater/releases/updater-latest-stable-release.ts
+@@ -1,5 +1,9 @@
+ import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
+-import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 +import {
-+  listMainRepoReleaseBuildsUntil,
-+  ReleaseListRateLimitedError
-+} from './updater-release-builds'
-+import type { DatedReleaseTag } from './updater-release-delay'
-+import type { ReleaseBuild } from '../../../shared/updater/release-channel'
-+
-+// Releases past the feed don't change and newer ones come from Atom, so a settled list stays accurate.
-+const OLDER_RELEASES_TTL_MS = 6 * 60 * 60 * 1000
-+
-+export type OlderReleaseTags = { tags: DatedReleaseTag[]; rateLimited: boolean }
-+
-+export const EMPTY_OLDER_RELEASES: OlderReleaseTags = { tags: [], rateLimited: false }
-+
-+let cache: { tags: DatedReleaseTag[]; expiresAt: number; exhaustive: boolean } | null = null
-+
-+function toDatedReleaseTag({ tag, version, publishedAt }: ReleaseBuild): DatedReleaseTag {
-+  const releasedAt = publishedAt ? Date.parse(publishedAt) : Number.NaN
-+  return { tag, version, releasedAt: Number.isNaN(releasedAt) ? null : releasedAt }
-+}
-+
-+export async function fetchOlderReleaseTags(
-+  settlesDelay: (tags: DatedReleaseTag[]) => boolean,
-+  now: number
-+): Promise<OlderReleaseTags> {
-+  if (cache && cache.expiresAt > now && (cache.exhaustive || settlesDelay(cache.tags))) {
-+    return { tags: cache.tags, rateLimited: false }
-+  }
-+  try {
-+    const builds = await listMainRepoReleaseBuildsUntil((listed) =>
-+      settlesDelay(listed.map(toDatedReleaseTag))
-+    )
-+    const tags = builds.map(toDatedReleaseTag)
-+    // An unsettled list ran to the last page or the cap, so refetching within the TTL finds nothing more.
-+    cache = { tags, expiresAt: now + OLDER_RELEASES_TTL_MS, exhaustive: !settlesDelay(tags) }
-+    return { tags, rateLimited: false }
-+  } catch (error) {
-+    // Rate limits or outages keep the Atom-only result, which holds the update (fail closed).
-+    return { tags: [], rateLimited: error instanceof ReleaseListRateLimitedError }
-+  }
-+}
++  isOrcsReleaseTag,
++  MAIN_RELEASE_REPO,
++  normalizeTagToVersion
++} from '../../../shared/updater/release-channel'
+ import { isPrereleaseVersion, isValidVersion } from './updater-fallback'
+ import {
+   getPlatformManifestStatus,
+@@ -9,7 +13,7 @@ import {
+ import { raceWithAbort } from './updater-release-delay'
+ import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
+ 
+-const LATEST_RELEASE_URL = 'https://github.com/stablyai/orca/releases/latest'
++const LATEST_RELEASE_URL = `https://github.com/${MAIN_RELEASE_REPO}/releases/latest`
+ let inFlightLatestReleaseTag: Promise<string | null> | null = null
+ 
+ async function resolveLatestStableTagName(signal?: AbortSignal): Promise<string | null> {
+@@ -28,13 +32,20 @@ async function resolveLatestStableTagName(signal?: AbortSignal): Promise<string
+         return null
+       }
+       const target = new URL(response.redirectUrl, LATEST_RELEASE_URL)
+-      const match = target.pathname.match(/^\/stablyai\/orca\/releases\/tag\/([^/]+)$/)
++      const match = target.pathname.match(
++        new RegExp(
++          `^\\/${MAIN_RELEASE_REPO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\/releases\\/tag\\/([^/]+)$`
++        )
++      )
+       if (target.origin !== 'https://github.com' || !match) {
+         return null
+       }
+       const tag = decodeURIComponent(match[1])
+       const version = normalizeTagToVersion(tag)
+-      return !isValidVersion(version) || isPrereleaseVersion(version) ? null : tag
++      // A legacy release newest-in-the-list would otherwise resolve to the pre-Orcs installer.
++      return !isOrcsReleaseTag(tag) || !isValidVersion(version) || isPrereleaseVersion(version)
++        ? null
++        : tag
+     } catch {
+       return null
+     }
+diff --git a/src/main/updater/releases/updater-pinned-remote-target.ts b/src/main/updater/releases/updater-pinned-remote-target.ts
+index 38bdfa1476a..459eb2c8bb0 100644
+--- a/src/main/updater/releases/updater-pinned-remote-target.ts
++++ b/src/main/updater/releases/updater-pinned-remote-target.ts
+@@ -138,7 +138,7 @@ export async function isPinnedInstallAllowedByDelay(options: {
+     now,
+     { platform: options.hostPlatform, requiredAsset, signal: options.signal }
+   )
+-  const staged = older?.find((entry) => entry.tag === tag)
++  const staged = older?.tags.find((entry) => entry.tag === tag)
+   return staged !== undefined && isReleaseOldEnough(staged, now - minReleaseAgeMs)
+ }
+ 
 diff --git a/src/main/updater/releases/updater-prerelease-feed.ts b/src/main/updater/releases/updater-prerelease-feed.ts
-index 813a0bcf606..1cc4a04a362 100644
+index 91b51ed8e9c..28e12473e50 100644
 --- a/src/main/updater/releases/updater-prerelease-feed.ts
 +++ b/src/main/updater/releases/updater-prerelease-feed.ts
-@@ -10,26 +10,23 @@ import {
-   type DatedReleaseTag,
-   type ReleaseDelayResult
- } from './updater-release-delay'
--import { listMainRepoReleaseBuildsUntil } from './updater-release-builds'
--import type { ReleaseBuild } from '../../../shared/updater/release-channel'
-+import { EMPTY_OLDER_RELEASES, fetchOlderReleaseTags } from './updater-older-releases'
-+import { MAIN_RELEASE_REPO, isOrcsReleaseTag } from '../../../shared/updater/release-channel'
+@@ -6,6 +6,7 @@ import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
  
--const ATOM_FEED_URL = 'https://github.com/stablyai/orca/releases.atom'
-+const REPO_PATH = MAIN_RELEASE_REPO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-+const ATOM_FEED_URL = `https://github.com/${MAIN_RELEASE_REPO}/releases.atom`
+ import {
+   applyReleaseDelay,
++  EMPTY_OLDER_RELEASES,
+   fetchOlderReleaseTags,
+   isReleaseOldEnough,
+   mergeDatedReleaseTags,
+@@ -16,7 +17,7 @@ import {
  const MAX_MANIFEST_PROBE_CANDIDATES = 6
--// Releases past the feed don't change and newer ones come from Atom, so a list that settled the delay stays accurate.
--const OLDER_RELEASES_TTL_MS = 6 * 60 * 60 * 1000
--let olderReleasesCache: {
--  tags: DatedReleaseTag[]
--  expiresAt: number
--  exhaustive: boolean
--} | null = null
  
- // Atom includes stable and prerelease tags without channel filtering.
- const ENTRY_RE = /<entry>([\s\S]*?)<\/entry>/g
--const TAG_HREF_RE = /href="https:\/\/github\.com\/stablyai\/orca\/releases\/tag\/([^"]+)"/
-+const TAG_HREF_RE = new RegExp(
-+  `href="https:\\/\\/github\\.com\\/${REPO_PATH}\\/releases\\/tag\\/([^"]+)"`
-+)
- const ENTRY_UPDATED_RE = /<updated>([^<]+)<\/updated>/
- 
-+/** `orcs-v1.4.287` → `1.4.287`; upstream `v1.4.287` → `1.4.287`. */
  export function normalizeTagToVersion(tag: string): string {
 -  return tag.replace(/^v/i, '')
 +  return tag.replace(/^orcs-/i, '').replace(/^v/i, '')
  }
  
  type ReleaseFeedTag = DatedReleaseTag
-@@ -57,7 +54,8 @@ async function fetchReleaseFeedTags(): Promise<ReleaseFeedTag[] | null> {
- 
-     for (const entry of body.matchAll(ENTRY_RE)) {
-       const tag = entry[1].match(TAG_HREF_RE)?.[1]
--      if (!tag) {
-+      // Older upstream-style releases in this repo would install the old brand.
-+      if (!tag || !isOrcsReleaseTag(tag)) {
-         continue
-       }
-       const version = normalizeTagToVersion(tag)
-@@ -90,12 +88,22 @@ type FetchNewerReleaseTagsBaseResult =
-   | { tags: string[]; state: 'ready' }
-   | { tags: string[]; state: 'no-newer'; daemonProtocolHeldTag?: string }
+@@ -63,12 +64,22 @@ type FetchNewerReleaseTagsBaseResult =
+       hadChannelCandidates?: boolean
+     }
    | { tags: string[]; state: 'not-ready'; lastGoodTag?: string }
 -  | { tags: string[]; state: 'unavailable'; unavailableReason: 'feed' | 'manifest' }
 +  | {
@@ -46053,89 +46110,48 @@ index 813a0bcf606..1cc4a04a362 100644
  export async function fetchNewerReleaseTag(
    currentVersion: string,
    options: FetchNewerReleaseTagOptions = {}
-@@ -142,12 +150,14 @@ export async function fetchNewerReleaseTagsWithReadiness(
-       (list) => candidates(list).length > 0,
-       options.now ?? Date.now()
+@@ -125,8 +136,12 @@ export async function fetchNewerReleaseTagsWithReadiness(
+       options.now ?? Date.now(),
+       options
      )
--    return resolveNewerReleaseTags(
--      candidates(mergeReleaseTags(tags, older ?? [])),
--      currentVersion,
--      maxTags,
--      runningProtocol
--    )
-+    return older.rateLimited
-+      ? RATE_LIMITED_RESULT
-+      : resolveNewerReleaseTags(
-+          candidates(mergeReleaseTags(tags, older.tags)),
-+          currentVersion,
-+          maxTags,
-+          runningProtocol
-+        )
-   }
-   const now = options.now ?? Date.now()
-   const cutoff = now - options.minReleaseAgeMs
-@@ -163,10 +173,14 @@ export async function fetchNewerReleaseTagsWithReadiness(
++    if (older?.rateLimited) {
++      // The Atom feed alone cannot settle the minimum version; report the quota instead of a bad update.
++      return RATE_LIMITED_RESULT
++    }
+     return resolveNewerReleaseTags(
+-      candidates(mergeDatedReleaseTags(tags, older ?? [])),
++      candidates(mergeDatedReleaseTags(tags, older?.tags ?? [])),
+       currentVersion,
+       maxTags,
+       resolveOptions
+@@ -146,17 +161,21 @@ export async function fetchNewerReleaseTagsWithReadiness(
        candidates(list).some(({ version }) => compareVersions(version, minimum) === 0))
    // Atom keeps only ~10 entries, so an aged-out release may predate it.
    // Judge REST pages through the merge so Atom's later `updated` time wins, as it does below.
 -  const olderTags = settlesDelay(tags)
 -    ? null
--    : await fetchOlderReleaseTags((older) => settlesDelay(mergeReleaseTags(tags, older)), now)
--  const allTags = olderTags ? mergeReleaseTags(tags, olderTags) : tags
 +  const older = settlesDelay(tags)
 +    ? EMPTY_OLDER_RELEASES
-+    : await fetchOlderReleaseTags((list) => settlesDelay(mergeReleaseTags(tags, list)), now)
-+  if (older.rateLimited) {
+     : await fetchOlderReleaseTags(
+-        (older) => settlesDelay(mergeDatedReleaseTags(tags, older)),
++        (list) => settlesDelay(mergeDatedReleaseTags(tags, list)),
+         now,
+         options
+       )
+   if (signal?.aborted) {
+     return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
+   }
+-  const allTags = olderTags ? mergeDatedReleaseTags(tags, olderTags) : tags
++  if (older?.rateLimited) {
 +    // The Atom feed alone cannot settle the delay window; report the quota instead of a bad update.
 +    return RATE_LIMITED_RESULT
 +  }
-+  const allTags = mergeReleaseTags(tags, older.tags)
++  const allTags = older ? mergeDatedReleaseTags(tags, older.tags) : tags
    const allCandidates = candidates(allTags)
    const { eligible, releaseDelay } = applyReleaseDelay(
      allCandidates,
-@@ -199,40 +213,6 @@ function selectChannelCandidates(
-     : tags.filter(({ version }) => !isPrereleaseVersion(version))
- }
- 
--async function fetchOlderReleaseTags(
--  settlesDelay: (tags: ReleaseFeedTag[]) => boolean,
--  now: number
--): Promise<ReleaseFeedTag[] | null> {
--  if (
--    olderReleasesCache &&
--    olderReleasesCache.expiresAt > now &&
--    (olderReleasesCache.exhaustive || settlesDelay(olderReleasesCache.tags))
--  ) {
--    return olderReleasesCache.tags
--  }
--  try {
--    const builds = await listMainRepoReleaseBuildsUntil((listed) =>
--      settlesDelay(listed.map(toDatedReleaseTag))
--    )
--    const tags = builds.map(toDatedReleaseTag)
--    // An unsettled list ran to the last page or the cap, so refetching within the TTL finds nothing more.
--    olderReleasesCache = {
--      tags,
--      expiresAt: now + OLDER_RELEASES_TTL_MS,
--      exhaustive: !settlesDelay(tags)
--    }
--    return tags
--  } catch {
--    // Rate limits or outages keep the Atom-only result, which holds the update (fail closed).
--    return null
--  }
--}
--
--function toDatedReleaseTag({ tag, version, publishedAt }: ReleaseBuild): ReleaseFeedTag {
--  const releasedAt = publishedAt ? Date.parse(publishedAt) : Number.NaN
--  return { tag, version, releasedAt: Number.isNaN(releasedAt) ? null : releasedAt }
--}
--
- // Atom entries win; REST pages can repeat a release published while paging.
- function mergeReleaseTags(
-   feedTags: ReleaseFeedTag[],
 diff --git a/src/main/updater/releases/updater-release-builds.ts b/src/main/updater/releases/updater-release-builds.ts
-index 8c022fb5c88..1cb5322b984 100644
+index 2c6d88a97cf..87d35ae62b6 100644
 --- a/src/main/updater/releases/updater-release-builds.ts
 +++ b/src/main/updater/releases/updater-release-builds.ts
 @@ -4,6 +4,7 @@ import {
@@ -46146,10 +46162,21 @@ index 8c022fb5c88..1cb5322b984 100644
    normalizeTagToVersion,
    sortReleaseBuildsNewestFirst,
    type ReleaseBuild,
-@@ -111,6 +112,16 @@ export function getReleaseDownloadUrlForRepo(repo: string, tag: string): string
-   return `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}`
+@@ -142,7 +143,8 @@ function parseReleaseEntry(
+   const tag = entry.tag_name
+   const version = normalizeTagToVersion(tag)
+   const channel = getVersionChannel(version)
+-  if (!isValidVersion(version) || !channel) {
++  // Legacy tags in the CI repo carry the old brand; never offer them as an update.
++  if (!isValidVersion(version) || !channel || !isOrcsReleaseTag(tag)) {
+     return null
+   }
+   // Platform release legs publish independently; offer only artifacts that actually exist.
+@@ -173,6 +175,17 @@ function parseReleaseEntry(
  }
  
+ // REST exposes older builds the short Atom feed omits; use only for explicit picker requests and update-delay gaps.
++
 +/** Thrown when the list request failed only because GitHub's anonymous API quota is exhausted. */
 +export class ReleaseListRateLimitedError extends UpdaterCodedError {
 +  readonly resetAtMs: number | null
@@ -46160,20 +46187,10 @@ index 8c022fb5c88..1cb5322b984 100644
 +  }
 +}
 +
- type GitHubReleaseEntry = {
-   tag_name?: unknown
-   name?: unknown
-@@ -141,7 +152,8 @@ function parseReleaseEntry(
-   const tag = entry.tag_name
-   const version = normalizeTagToVersion(tag)
-   const channel = getVersionChannel(version)
--  if (!isValidVersion(version) || !channel) {
-+  // Legacy tags in the CI repo carry the old brand; never offer them as an update.
-+  if (!isValidVersion(version) || !channel || !isOrcsReleaseTag(tag)) {
-     return null
-   }
-   // Platform release legs publish independently; offer only artifacts that actually exist.
-@@ -198,6 +210,10 @@ async function fetchReleaseBuildsPage(
+ async function fetchReleaseBuildsPage(
+   channel: ReleaseChannel,
+   platform: NodeJS.Platform,
+@@ -204,6 +217,10 @@ async function fetchReleaseBuildsPage(
      res = await fetchReleases(repo, null, page, budget)
    }
    if (!res.ok) {
@@ -46184,6 +46201,134 @@ index 8c022fb5c88..1cb5322b984 100644
      throw releaseListError(res, repo, channel, signedIn)
    }
    const payload: unknown = await res.json()
+diff --git a/src/main/updater/releases/updater-release-delay.ts b/src/main/updater/releases/updater-release-delay.ts
+index 9018b401571..2432e794721 100644
+--- a/src/main/updater/releases/updater-release-delay.ts
++++ b/src/main/updater/releases/updater-release-delay.ts
+@@ -1,6 +1,9 @@
+ import type { ReleaseBuild } from '../../../shared/updater/release-channel'
+ import { compareVersions } from './updater-fallback'
+-import { listMainRepoReleaseBuildsUntil } from './updater-release-builds'
++import {
++  listMainRepoReleaseBuildsUntil,
++  ReleaseListRateLimitedError
++} from './updater-release-builds'
+ import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
+ import type { DelayedUpdate } from '../../../shared/updater/update-status-types'
+ import { AUTO_UPDATE_CHECK_INTERVAL_MS } from '../lifecycle/updater-state'
+@@ -14,7 +17,11 @@ type OlderReleasesCacheEntry = {
+   expiresAt: number
+   exhaustive: boolean
+ }
+-type OlderReleasesInFlightResult = { tags: DatedReleaseTag[]; exhaustive: boolean } | null
++type OlderReleasesInFlightResult = {
++  tags: DatedReleaseTag[]
++  exhaustive: boolean
++  rateLimited: boolean
++} | null
+ const olderReleasesCache = new Map<string, OlderReleasesCacheEntry>()
+ const olderReleasesInFlight = new Map<string, Promise<OlderReleasesInFlightResult>>()
+ 
+@@ -106,11 +113,15 @@ export function getDelayedUpdateWakeDelayMs(
+   return Math.max(untilClearedMs, 0) + DELAYED_UPDATE_CLEAR_BUFFER_MS
+ }
+ 
++export type OlderReleaseTags = { tags: DatedReleaseTag[]; rateLimited: boolean }
++
++export const EMPTY_OLDER_RELEASES: OlderReleaseTags = { tags: [], rateLimited: false }
++
+ export async function fetchOlderReleaseTags(
+   settlesDelay: (tags: DatedReleaseTag[]) => boolean,
+   now: number,
+   options: { platform?: NodeJS.Platform; requiredAsset?: string; signal?: AbortSignal } = {}
+-): Promise<DatedReleaseTag[] | null> {
++): Promise<OlderReleaseTags | null> {
+   if (options.signal?.aborted) {
+     return null
+   }
+@@ -120,7 +131,7 @@ export async function fetchOlderReleaseTags(
+   for (;;) {
+     const cached = olderReleasesCache.get(cacheKey)
+     if (cached && cached.expiresAt > now && (cached.exhaustive || settlesDelay(cached.tags))) {
+-      return cached.tags
++      return { tags: cached.tags, rateLimited: false }
+     }
+     const existing = olderReleasesInFlight.get(cacheKey)
+     if (existing) {
+@@ -128,8 +139,8 @@ export async function fetchOlderReleaseTags(
+       if (options.signal?.aborted || shared === null) {
+         return null
+       }
+-      if (shared.exhaustive || settlesDelay(shared.tags)) {
+-        return shared.tags
++      if (shared.rateLimited || shared.exhaustive || settlesDelay(shared.tags)) {
++        return { tags: shared.tags, rateLimited: shared.rateLimited }
+       }
+       // Loop back through cache/in-flight acquisition so deeper waiters coalesce into one walk.
+       continue
+@@ -150,9 +161,13 @@ export async function fetchOlderReleaseTags(
+           expiresAt: now + OLDER_RELEASES_TTL_MS,
+           exhaustive
+         })
+-        return { tags, exhaustive }
+-      } catch {
+-        // Rate limits or outages keep the Atom-only result, which holds the update (fail closed).
++        return { tags, exhaustive, rateLimited: false }
++      } catch (error) {
++        // The signed-out per-IP quota is exhausted; callers report it instead of offering an unjudged update.
++        if (error instanceof ReleaseListRateLimitedError) {
++          return { tags: [], exhaustive: false, rateLimited: true }
++        }
++        // Outages keep the Atom-only result, which holds the update (fail closed).
+         return null
+       }
+     })()
+@@ -163,7 +178,7 @@ export async function fetchOlderReleaseTags(
+       }
+     })
+     const result = await raceWithAbort(load, options.signal)
+-    return result?.tags ?? null
++    return result ? { tags: result.tags, rateLimited: result.rateLimited } : null
+   }
+ }
+ 
+diff --git a/src/main/updater/releases/updater-release-feed-fetch.ts b/src/main/updater/releases/updater-release-feed-fetch.ts
+index 322419270c6..9d60ea192ec 100644
+--- a/src/main/updater/releases/updater-release-feed-fetch.ts
++++ b/src/main/updater/releases/updater-release-feed-fetch.ts
+@@ -1,13 +1,19 @@
+ import { net } from 'electron'
+-import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
++import {
++  isOrcsReleaseTag,
++  MAIN_RELEASE_REPO,
++  normalizeTagToVersion
++} from '../../../shared/updater/release-channel'
+ import { compareVersions, isValidVersion } from './updater-fallback'
+ import { raceWithAbort, type DatedReleaseTag } from './updater-release-delay'
+ import { FETCH_TIMEOUT_MS } from './updater-release-readiness'
+ 
+-const ATOM_FEED_URL = 'https://github.com/stablyai/orca/releases.atom'
++const ATOM_FEED_URL = `https://github.com/${MAIN_RELEASE_REPO}/releases.atom`
+ // Atom includes stable and prerelease tags without channel filtering.
+ const ENTRY_RE = /<entry>([\s\S]*?)<\/entry>/g
+-const TAG_HREF_RE = /href="https:\/\/github\.com\/stablyai\/orca\/releases\/tag\/([^"]+)"/
++const TAG_HREF_RE = new RegExp(
++  `href="https:\\/\\/github\\.com\\/${MAIN_RELEASE_REPO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\/releases\\/tag\\/([^"]+)"`
++)
+ const ENTRY_UPDATED_RE = /<updated>([^<]+)<\/updated>/
+ // Why: the feed is ~3 MB uncompressed and GitHub can take seconds to render it, so a total 5 s
+ // deadline failed slow links mid-body (#55015). Only a body stall fails fast; retries and the
+@@ -92,7 +98,8 @@ function parseReleaseFeed(body: string): DatedReleaseTag[] {
+   const tags: DatedReleaseTag[] = []
+   for (const entry of body.matchAll(ENTRY_RE)) {
+     const tag = entry[1].match(TAG_HREF_RE)?.[1]
+-    if (!tag) {
++    // Older upstream-style releases in this repo would install the old brand.
++    if (!tag || !isOrcsReleaseTag(tag)) {
+       continue
+     }
+     const version = normalizeTagToVersion(tag)
 diff --git a/src/main/updater/releases/updater-release-feed.ts b/src/main/updater/releases/updater-release-feed.ts
 index c22f38a5701..a98ea779cf4 100644
 --- a/src/main/updater/releases/updater-release-feed.ts
@@ -46217,61 +46362,72 @@ index c22f38a5701..a98ea779cf4 100644
        if (releaseTagsResult.state === 'no-newer') {
          console.info(
 diff --git a/src/main/updater/releases/updater-release-readiness.ts b/src/main/updater/releases/updater-release-readiness.ts
-index 8e17e63cda2..c4781db3403 100644
+index 0827ed19c68..148037ccf9f 100644
 --- a/src/main/updater/releases/updater-release-readiness.ts
 +++ b/src/main/updater/releases/updater-release-readiness.ts
-@@ -1,10 +1,10 @@
- import { net } from 'electron'
+@@ -2,6 +2,7 @@ import { net } from 'electron'
  import { parse } from 'yaml'
--import { WINDOWS_ARM64_UPDATE_CHANNEL } from '../../../shared/updater/release-channel'
-+import { MAIN_RELEASE_REPO, WINDOWS_ARM64_UPDATE_CHANNEL } from '../../../shared/updater/release-channel'
- import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
- import { isWindowsArm64 } from '../../windows-arm64'
+ import {
+   getUpdateManifestNamesForPlatform,
++  MAIN_RELEASE_REPO,
+   WINDOWS_ARM64_UPDATE_CHANNEL
+ } from '../../../shared/updater/release-channel'
+ import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+@@ -11,7 +12,7 @@ import { raceWithAbort } from './updater-release-delay'
+ 
+ const inFlightAssetHeads = new Map<string, Promise<ReleaseReadiness>>()
  
 -const RELEASES_DOWNLOAD_BASE = 'https://github.com/stablyai/orca/releases/download'
 +const RELEASES_DOWNLOAD_BASE = `https://github.com/${MAIN_RELEASE_REPO}/releases/download`
  export const FETCH_TIMEOUT_MS = 5000
  
  export function getReleaseDownloadUrl(tag: string): string {
-@@ -115,7 +115,7 @@ async function getReleaseAssetReadiness(tag: string, assetName: string): Promise
-   const isGitHubReleaseAsset =
-     process.platform === 'win32' &&
-     (isRelativeAsset ||
--      /^https:\/\/github\.com\/stablyai\/orca\/releases\/download\//i.test(assetName))
-+      assetName.startsWith(`https://github.com/${MAIN_RELEASE_REPO}/releases/download/`))
+@@ -143,7 +144,7 @@ async function getReleaseAssetReadiness(
+     forceManualRedirect ||
+     (process.platform === 'win32' &&
+       (isRelativeAsset ||
+-        /^https:\/\/github\.com\/stablyai\/orca\/releases\/download\//i.test(assetName)))
++        assetName.startsWith(`https://github.com/${MAIN_RELEASE_REPO}/releases/download/`)))
    const assetUrl = isRelativeAsset
      ? getReleaseAssetUrl(tag, assetName.split('/').findLast(Boolean) ?? assetName)
      : assetName
 diff --git a/src/main/updater/updater-generic-feed-options.ts b/src/main/updater/updater-generic-feed-options.ts
-index a62cd38eac6..98f765c3ff7 100644
+index a8449166144..6a1cba02ea7 100644
 --- a/src/main/updater/updater-generic-feed-options.ts
 +++ b/src/main/updater/updater-generic-feed-options.ts
-@@ -1,11 +1,19 @@
+@@ -1,4 +1,7 @@
 -import { WINDOWS_ARM64_UPDATE_CHANNEL } from '../../shared/updater/release-channel'
-+import { MAIN_RELEASE_REPO, WINDOWS_ARM64_UPDATE_CHANNEL } from '../../shared/updater/release-channel'
++import {
++  MAIN_RELEASE_REPO,
++  WINDOWS_ARM64_UPDATE_CHANNEL
++} from '../../shared/updater/release-channel'
  import { isWindowsArm64 } from '../windows-arm64'
  
- type GenericUpdateFeedOptions = { provider: 'generic'; url: string; channel?: string }
+ type GenericUpdateFeedOptions = {
+@@ -8,6 +11,9 @@ type GenericUpdateFeedOptions = {
+   useMultipleRangeRequest: false
+ }
  
 +/** Newest published release in the update repo; `latest.yml` and the installer both hang off it. */
 +export const LATEST_RELEASE_FEED_URL = `https://github.com/${MAIN_RELEASE_REPO}/releases/latest/download`
 +
  /** electron-updater reads `latest.yml` on every Windows arch; native ARM64 must read its own manifest. */
  export function getGenericUpdateFeedOptions(url: string): GenericUpdateFeedOptions {
-   return isWindowsArm64()
-     ? { provider: 'generic', url, channel: WINDOWS_ARM64_UPDATE_CHANNEL }
-     : { provider: 'generic', url }
+   return {
+@@ -18,3 +24,8 @@ export function getGenericUpdateFeedOptions(url: string): GenericUpdateFeedOptio
+     ...(isWindowsArm64() && { channel: WINDOWS_ARM64_UPDATE_CHANNEL })
+   }
  }
 +
-+/** Feed for the newest published release, sharing the ARM64 manifest channel rule. */
++/** Feed for the newest published release: `latest.yml` and the installer both hang off it. */
 +export function getLatestReleaseFeedOptions(): GenericUpdateFeedOptions {
 +  return getGenericUpdateFeedOptions(LATEST_RELEASE_FEED_URL)
 +}
 diff --git a/src/main/window/createMainWindow.ts b/src/main/window/createMainWindow.ts
-index 55cdf6a82ac..61731c84aac 100644
+index fc1704db56b..ad8870c9215 100644
 --- a/src/main/window/createMainWindow.ts
 +++ b/src/main/window/createMainWindow.ts
-@@ -52,6 +52,7 @@ import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/a
+@@ -53,6 +53,7 @@ import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/a
  import { installNativeUnloadCoordinator } from './renderer-relays/native-unload-coordinator'
  import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from './web-contents-listener-budget'
  import { setUnreadDockBadgeCount } from '../dock/unread-badge'
@@ -46279,7 +46435,7 @@ index 55cdf6a82ac..61731c84aac 100644
  
  export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowLoadObserver): void {
    installRendererHangStackPolicy(
-@@ -130,7 +131,7 @@ export function createMainWindow(
+@@ -131,7 +132,7 @@ export function createMainWindow(
      ...(savedBounds ? { x: savedBounds.x, y: savedBounds.y } : {}),
      minWidth: MIN_WIDTH,
      minHeight: MIN_HEIGHT,
@@ -46288,7 +46444,7 @@ index 55cdf6a82ac..61731c84aac 100644
      show: false,
      // Deliver the app-activating click on macOS instead of requiring a second click.
      acceptFirstMouse: true,
-@@ -174,6 +175,10 @@ export function createMainWindow(
+@@ -176,6 +177,10 @@ export function createMainWindow(
      }
    })
    rememberWindowMaterial(mainWindow, windowMaterial)
@@ -46300,18 +46456,18 @@ index 55cdf6a82ac..61731c84aac 100644
    mainWindow.webContents.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
    const rendererWebContentsId = mainWindow.webContents.id
 diff --git a/src/main/window/dashboard-popout-window.ts b/src/main/window/dashboard-popout-window.ts
-index cce5953fecd..0487d63d124 100644
+index 1104a752dc8..f0b51f7ed67 100644
 --- a/src/main/window/dashboard-popout-window.ts
 +++ b/src/main/window/dashboard-popout-window.ts
 @@ -14,6 +14,7 @@ import type { KeybindingOverrides } from '../../shared/keybindings/types'
  import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
- import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
+ import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
  import { isMacAppPasteInput } from './editing/mac-app-paste-input'
 +import { rebrandProductText } from '../../shared/app-lifecycle/identity/product-display-name'
  
  const MIN_WIDTH = 480
  const MIN_HEIGHT = 360
-@@ -122,7 +123,10 @@ export function createOrFocusDashboardPopout(
+@@ -121,7 +122,10 @@ export function createOrFocusDashboardPopout(
      ...(savedBounds ? { x: savedBounds.x, y: savedBounds.y } : {}),
      minWidth: MIN_WIDTH,
      minHeight: MIN_HEIGHT,
@@ -46323,7 +46479,7 @@ index cce5953fecd..0487d63d124 100644
      show: false,
      autoHideMenuBar: true,
      backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
-@@ -222,7 +226,12 @@ export function createOrFocusDashboardPopout(
+@@ -221,7 +225,12 @@ export function createOrFocusDashboardPopout(
    })
    const updateTitle = (): void => {
      if (!window.isDestroyed()) {
@@ -46368,18 +46524,18 @@ index cbcda8fb43e..1e4b6bb6fc7 100644
          }).show()
        } catch {
 diff --git a/src/main/window/workspace-space-window.ts b/src/main/window/workspace-space-window.ts
-index 16fb83d2e85..b400ccf0420 100644
+index d1be0d21d80..8f73fa509d0 100644
 --- a/src/main/window/workspace-space-window.ts
 +++ b/src/main/window/workspace-space-window.ts
 @@ -12,6 +12,7 @@ import type { UIZoomDirection } from '../../shared/app-lifecycle/windows/ui-zoom
  import type { KeybindingOverrides } from '../../shared/keybindings/types'
  import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
- import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
+ import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 +import { rebrandProductText } from '../../shared/app-lifecycle/identity/product-display-name'
  
  let spaceWindow: BrowserWindow | null = null
  
-@@ -59,7 +60,10 @@ export function createOrFocusWorkspaceSpaceWindow(
+@@ -58,7 +59,10 @@ export function createOrFocusWorkspaceSpaceWindow(
      height: 820,
      minWidth: 700,
      minHeight: 520,
@@ -46391,7 +46547,7 @@ index 16fb83d2e85..b400ccf0420 100644
      show: false,
      autoHideMenuBar: true,
      backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
-@@ -97,7 +101,12 @@ export function createOrFocusWorkspaceSpaceWindow(
+@@ -96,7 +100,12 @@ export function createOrFocusWorkspaceSpaceWindow(
    })
    const updateTitle = (): void => {
      if (!window.isDestroyed()) {
@@ -46406,10 +46562,10 @@ index 16fb83d2e85..b400ccf0420 100644
    }
    mainI18n.on('languageChanged', updateTitle)
 diff --git a/src/renderer/src/app-shell/updates/updater-message-copy.ts b/src/renderer/src/app-shell/updates/updater-message-copy.ts
-index 09919a308c0..b9c405b86ed 100644
+index 09919a308c0..58d0b28c6e0 100644
 --- a/src/renderer/src/app-shell/updates/updater-message-copy.ts
 +++ b/src/renderer/src/app-shell/updates/updater-message-copy.ts
-@@ -44,6 +44,15 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
+@@ -44,6 +44,18 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
        'updates.failure.updateServerUnreachable',
        UPDATER_FAILURE_COPY.updateServerUnreachable
      ),
@@ -46421,7 +46577,10 @@ index 09919a308c0..b9c405b86ed 100644
 +      UPDATER_FAILURE_COPY.updateApiRateLimitedSignedIn
 +    ),
 +  releaseListRateLimited: () =>
-+    translate('updates.failure.releaseListRateLimited', UPDATER_FAILURE_COPY.releaseListRateLimited),
++    translate(
++      'updates.failure.releaseListRateLimited',
++      UPDATER_FAILURE_COPY.releaseListRateLimited
++    ),
    channelUnsupportedPlatform: (param) => {
      const channel = param('channel')
      return channel === null
@@ -46482,10 +46641,22 @@ index 0c97bd991fe..1353eff4297 100644
    return value
  }
 diff --git a/src/renderer/src/i18n/locales/en.json b/src/renderer/src/i18n/locales/en.json
-index 0493339558d..b21d12f37a8 100644
+index 7ae4c1b8d9e..8645c28f336 100644
 --- a/src/renderer/src/i18n/locales/en.json
 +++ b/src/renderer/src/i18n/locales/en.json
-@@ -26573,6 +26573,9 @@
+@@ -25276,6 +25276,11 @@
+         "sentNotesStillListed": "Notes sent, but they're still in the list.",
+         "removeSentNotes": "Remove"
+       }
++    },
++    "aiVaultSessionRow": {
++      "resumeInNewCliSplitRight": "Split right",
++      "resumeInNewCliSplitDown": "Split down",
++      "resumeInNewCliNewTab": "New tab"
+     }
+   },
+   "dashboardPopout": {
+@@ -26985,6 +26990,9 @@
        "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
        "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
        "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
@@ -46496,10 +46667,22 @@ index 0493339558d..b21d12f37a8 100644
        "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
        "linuxPackageMissing": "The downloaded package is no longer in the update cache. Download the update again, or get it from the official release page.",
 diff --git a/src/renderer/src/i18n/locales/zh.json b/src/renderer/src/i18n/locales/zh.json
-index a0f41449e07..f21ab29493a 100644
+index e7653f7cf27..16946f3c4ba 100644
 --- a/src/renderer/src/i18n/locales/zh.json
 +++ b/src/renderer/src/i18n/locales/zh.json
-@@ -26057,6 +26057,9 @@
+@@ -23731,6 +23731,11 @@
+         "sentNotesStillListed": "备注已发送，但仍在列表中。",
+         "removeSentNotes": "移除"
+       }
++    },
++    "aiVaultSessionRow": {
++      "resumeInNewCliSplitRight": "向右拆分",
++      "resumeInNewCliSplitDown": "向下拆分",
++      "resumeInNewCliNewTab": "新标签页"
+     }
+   },
+   "dashboardPopout": {
+@@ -26190,6 +26195,9 @@
      "failure": {
        "releaseNotReady": "此设备暂时还无法获取更新的版本。请稍后再检查",
        "updateServerUnreachable": "无法连接更新服务器。请几分钟后重试",
@@ -46511,10 +46694,10 @@ index a0f41449e07..f21ab29493a 100644
        "linuxPackageMissing": "下载的安装包已不在更新缓存中。请重新下载更新，或从官方版本发布页面获取",
 diff --git a/src/shared/app-lifecycle/identity/product-display-name.ts b/src/shared/app-lifecycle/identity/product-display-name.ts
 new file mode 100644
-index 00000000000..4203d58eb63
+index 00000000000..57e4cf57251
 --- /dev/null
 +++ b/src/shared/app-lifecycle/identity/product-display-name.ts
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,20 @@
 +const WINDOWS_PRODUCT_NAME = 'Orcs'
 +const UPSTREAM_PRODUCT_NAME = 'Orca'
 +
@@ -46533,9 +46716,10 @@ index 00000000000..4203d58eb63
 +    .replace(/\bOrca’s\b/g, `${productName}’`)
 +    .replace(/\bOrca['’]s\b/g, `${productName}'`)
 +    .replace(/\bOrca\b/g, productName)
++    .replace(/\bORCA\b/g, productName.toUpperCase())
 +}
 diff --git a/src/shared/updater/release-channel.ts b/src/shared/updater/release-channel.ts
-index 3353c8fe2fb..b4f9a1fefe8 100644
+index 3353c8fe2fb..8eee3753838 100644
 --- a/src/shared/updater/release-channel.ts
 +++ b/src/shared/updater/release-channel.ts
 @@ -2,7 +2,10 @@ import { compareAppVersions, isValidAppVersion } from '../app-lifecycle/identity
@@ -46550,11 +46734,10 @@ index 3353c8fe2fb..b4f9a1fefe8 100644
  
  export const RELEASE_CHANNEL_LABELS: Readonly<Record<ReleaseChannel, string>> = {
    stable: 'Stable',
-@@ -14,7 +17,15 @@ export const RELEASE_CHANNEL_LABELS: Readonly<Record<ReleaseChannel, string>> =
- /** Keep dev tags out of the 10-entry main releases feed, where hourlies would evict stable/RC updates. */
- export const HOURLY_RELEASE_REPO = 'stablyai/orca-hourly'
- export const ADHOC_RELEASE_REPO = 'stablyai/orca-adhoc'
--export const MAIN_RELEASE_REPO = 'stablyai/orca'
+@@ -11,10 +14,19 @@ export const RELEASE_CHANNEL_LABELS: Readonly<Record<ReleaseChannel, string>> =
+   adhoc: 'Adhoc'
+ }
+ 
 +/** Orcs Windows builds publish here; the repository is public so electron-updater can fetch anonymously. */
 +export const MAIN_RELEASE_REPO = 'LetitiaChan/orcs-win64-build'
 +/** Stable releases in the CI repo are tagged `orcs-v<version>`; upstream tags stay `v<version>`. */
@@ -46564,10 +46747,15 @@ index 3353c8fe2fb..b4f9a1fefe8 100644
 +export function isOrcsReleaseTag(tag: string): boolean {
 +  return tag.toLowerCase().startsWith(STABLE_RELEASE_TAG_PREFIX)
 +}
++
+ /** Keep dev tags out of the 10-entry main releases feed, where hourlies would evict stable/RC updates. */
+ export const HOURLY_RELEASE_REPO = 'stablyai/orca-hourly'
+ export const ADHOC_RELEASE_REPO = 'stablyai/orca-adhoc'
+-export const MAIN_RELEASE_REPO = 'stablyai/orca'
  
  /** The dev channels, each published to its own repo rather than the main one. */
  const DEDICATED_REPO_CHANNELS = ['hourly', 'adhoc'] as const
-@@ -89,8 +100,9 @@ export function getReleaseRepoForChannel(channel: ReleaseChannel): string {
+@@ -89,8 +101,9 @@ export function getReleaseRepoForChannel(channel: ReleaseChannel): string {
    return CHANNEL_RELEASE_REPOS[channel]
  }
  
@@ -46578,7 +46766,7 @@ index 3353c8fe2fb..b4f9a1fefe8 100644
  }
  
  /** Timestamp versions prevent electron-updater treating successive builds as identical (1.4.160-hourly.202607281400). */
-@@ -162,8 +174,9 @@ export function getVersionChannel(version: string): ReleaseChannel | null {
+@@ -162,8 +175,9 @@ export function getVersionChannel(version: string): ReleaseChannel | null {
  export function getReleaseNotesUrlForVersion(version: string | null): string {
    const channel = version ? getVersionChannel(version) : null
    const repo = channel ? getReleaseRepoForChannel(channel) : MAIN_RELEASE_REPO
