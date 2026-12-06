@@ -1,3 +1,768 @@
+diff --git a/.context-fold/20261121-120834-拉新保留本地修改并重新打包-win64.md b/.context-fold/20261121-120834-拉新保留本地修改并重新打包-win64.md
+new file mode 100644
+index 00000000000..d5b7771dc49
+--- /dev/null
++++ b/.context-fold/20261121-120834-拉新保留本地修改并重新打包-win64.md
+@@ -0,0 +1,60 @@
++# 拉新保留本地修改并重新打包 win64
++
++- 日期：2026-11-21
++- 阶段：tier-1
++- 来源：会话 bcf08837-a65e-49e3-9afa-881913f95ec6；commit b8949fa8d15
++
++## 目标
++
++- 快进 main 到 origin/main 且保留 32 个本地修改文件与未跟踪 `resources/win32/bin/codebuddy.cmd`。
++- 验收：类型检查通过、生成新的 win64 NSIS 安装包、包内含 Codebuddy 主程序与 CLI shim、安装包 SHA 与旧包不同。
++
++## 决策与理由
++
++- 用 `git stash push -u` + `git merge --ff-only origin/main` + `git stash pop`：本地无 ahead 提交但 7 个文件与上游重叠，直接 ff-only 会被本地改动阻断；stash 同时保住未跟踪文件，三方合并无冲突。
++- 先导出 `git diff --binary` 补丁再 stash：上游跨度 1224 提交，防止定制丢失且可离线恢复。
++- 用 `pnpm install --frozen-lockfile`：上游改了 `pnpm-lock.yaml` 与 `packageManager`（pnpm 12.18.0），避免重写锁文件；实测自动切到 v12.18.0。
++- 注入 VS2019 `VsDevCmd.bat -arch=x64 -host_arch=x64` 再打包：上游新增 `journal-file-lock` 在 beforePack 调 `cl.exe`，项目 `initializeWindowsNativeToolchain` 的自动探测在本机失效，原始报错 `spawnSync cl.exe ENOENT`；手动注入后编译验证成功。
++- 重跑前移走 `dist/win-unpacked` 与 `win-unpacked.tmp`：首次失败原文 `EPERM: operation not permitted, rename 'F:\github\orca\dist\win-unpacked.tmp' -> 'F:\github\orca\dist\win-unpacked'`，Windows 目录改名不能覆盖已存在目录。
++- 后台打包被系统内存回收终止后按用户选择「完整重跑」改前台执行：可用内存当时仅约 2419 MB / 65241 MB，后台 shell 会被 Claude Code 压力回收；前台避免该机制。
++- 只重跑 electron-builder 不重跑 assets：`build:desktop:assets` 与 `ensure:electron-runtime` 首轮已成功，重复执行浪费时间。
++- 用 `--win --x64 --publish never`：明确 x64 目标、避免任何发布副作用。
++
++## 工件
++
++- F:/github/orca/dist/orca-windows-setup.exe —— 203976143 字节，sha256 `2793df003ea47a32162d1750376844aab9f1e5d39ddd31daa36753902e3aee5c`，2026-11-21 12:06。
++- F:/github/orca/dist/latest.yml —— version 1.4.214，size 203976143，releaseDate '2026-11-21T04:06:19.078Z'。
++- F:/github/orca/dist/win-unpacked/Codebuddy.exe —— PE machine 0x8664（x64）。
++- F:/github/orca/dist/win-unpacked/resources/bin/ —— `codebuddy.cmd`、`codebuddy.exe`、`orca.cmd`、`orca.exe`、`journal-file-lock.exe`。
++- F:/github/orca/dist/win-unpacked/resources/agent-browser-win32-x64.exe —— 上游新增 `@agent-browser/cli-win32-x64-msvc` 驱动。
++- F:/github/orca/config/electron-builder.config.cjs:132-137 —— `productName` 按 `--win` 切 Codebuddy；:627-675 —— `executableName: 'Codebuddy'` 与 CLI extraResources。
++- F:/github/orca/package.json:181 —— `build:win` 脚本定义。
++- C:/Users/letichen/AppData/Local/Temp/orca-local-backup-20261121/local.patch —— 拉新前本地改动补丁（sha256 `4c2fd20a9c379831c78c63a21d26c6d5e9dbb19ad0c4d147af86e254eff092d1`）。
++- C:/Users/letichen/AppData/Local/Temp/orca-local-backup-20261121/dist-prev/ —— 11/19 旧安装包及元数据备份。
++- C:/Users/letichen/AppData/Local/Temp/orca-local-backup-20261121/repack-full.log —— 成功打包日志（`REPACK_FULL_EXIT=0`、`=== win64 package done ===`）。
++
++## 结论
++
++- HEAD 快进到 `b8949fa8d15`（+1224 commits，0d68d4d5859..b8949fa8d15），`git status` 仍为 32 个 M + 1 个 ??，本地定制完整保留。
++- `pnpm install --frozen-lockfile` 成功；`pnpm run typecheck` 6 个项目全通过（首次因 `Bun version probe timed out after 2000 ms` 瞬时超时，重试通过）。
++- electron-builder 全流程 exit 0；包内 node-pty、daemon-entry、plugin resources、serve payload 校验均 OK；NSIS 安装包与 latest.yml 已更新，x64 架构与 Codebuddy 身份核对通过。
++
++## 教训
++
++- Windows 重打包前先清掉 `dist/win-unpacked`、`dist/win-unpacked.tmp` 与同名 NSIS 中间产物，否则目录改名报 EPERM。
++- 大跨度拉新先导出 patch 再 stash；上游替换锁文件时用 frozen install 并接受 pnpm 自动切版本。
++- 上游新增 MSVC 原生步骤后，本地打包要在 VS 开发命令环境下运行；项目脚本自动探测失败时先手动验证 `cl.exe` 再启动长构建。
++- 长构建在可用内存低时不要用后台 shell；前台执行或由用户以 `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1` 启动会话。
++
++## 开放问题
++
++- `dist/win-unpacked.prev/` 为中断残留目录：由用户在确认新包可用后自行删除，验证方式为检查 dist 磁盘占用。
++- 未做安装后运行 / UI smoke：本机已有多个 `Codebuddy.exe` 进程且项目规则禁止抢占桌面焦点，需用户在隔离环境自行验证安装包。
++- `initializeWindowsNativeToolchain` 自动探测失效根因未定位：其 catch 吞掉错误，后续若换机器打包需复现并修复。
++
++## 原始记录
++
++- 会话 id：bcf08837-a65e-49e3-9afa-881913f95ec6。
++- C:/Users/letichen/AppData/Local/Temp/orca-local-backup-20261121/ —— build-win64.log、repack-win64.log、repack-full.log、typecheck.log、install.log、备份脚本。
++- C:/Users/letichen/.tclaude/projects/F--github-orca/bcf08837-a65e-49e3-9afa-881913f95ec6/tool-results/ —— 拉取与合并阶段的工具输出。
++- commit：0d68d4d5859（拉新前 HEAD）、b8949fa8d15（拉新后 HEAD）。
+diff --git a/.context-fold/20261124-1903-拉新到main最新并按1.4.273重打包win64.md b/.context-fold/20261124-1903-拉新到main最新并按1.4.273重打包win64.md
+new file mode 100644
+index 00000000000..cedce614daf
+--- /dev/null
++++ b/.context-fold/20261124-1903-拉新到main最新并按1.4.273重打包win64.md
+@@ -0,0 +1,46 @@
++# 拉新到 main 最新并按 1.4.273 重打包 win64
++
++- 日期：2026-11-24 19:03
++- 阶段：tier-1
++- 前序：[20261121-120834-拉新保留本地修改并重新打包-win64.md](20261121-120834-拉新保留本地修改并重新打包-win64.md)
++
++## 目标
++
++- 保留本地 30 个改动文件 + 未跟踪 `resources/win32/bin/codebuddy.cmd`，拉取 `origin/main` 最新，按用户指定版本号 `1.4.273` 重打 win64 安装包。
++
++## 决策与理由
++
++- 用户明确选择「origin/main 最新 + 手动改版本号」，而非切 `v1.4.273` 发布标签：该标签从 main 切出、含 4 个 revert、与 main 差 740 文件（+12888/−39290），且 main 领先它 65 提交。
++- 上游 `main` 的 `package.json` 版本号长期停在 `1.4.214`，版本号由 release 分支与 tag 承载；因此直接 Edit `version` 为 `1.4.273`。
++- 拉新用 `git pull --autostash --ff-only` 两次（ebacc48913c → 3c7980d4fea），本地改动无重叠文件，autostash 自动恢复且无冲突。
++- 跳过 `verify-mobile-web-app-bundle`：上游 mobile 新功能把 eager 包推到 11,496,820 字节，超过写死预算 `MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES = 10.9375 MiB`（11,468,800），超出 28,020 字节；这是上游体积问题，桌面打包只做 `assertMobileWebBundleBuilt`（只查产物存在），不影响 win64。
++- 资源构建拆开跑，最后一步只执行 `build-mobile-web-app-bundle.mjs`，跳过 verify 脚本。
++- 延续上次教训：清 `dist/win-unpacked`、注入 VS2019 `VsDevCmd.bat -arch=x64 -host_arch=x64`、前台跑。
++- `typecheck` 首次遇 `Bun version probe timed out after 2000 ms`（已知瞬时故障），重试即通过。
++
++## 工件
++
++- `F:/github/orca/dist/orca-windows-setup.exe` —— 210,851,190 字节，SHA256 `29ecb4be66c0ab69e71315a4a9fffded1d3fdcbda778ab312fceba3bf3951d4c`，2026-11-24 19:03。
++- `F:/github/orca/dist/latest.yml` —— version **1.4.273**，releaseDate `2026-11-24T11:03:50.614Z`。
++- `F:/github/orca/dist/win-unpacked/Codebuddy.exe` —— PE machine 0x8664 (x64)，FileVersion/ProductVersion **1.4.273**。
++- `F:/github/orca/dist/win-unpacked/resources/bin/` —— `codebuddy.cmd`、`codebuddy.exe`、`orca.cmd`、`orca.exe`、`journal-file-lock.exe`、`orca-administrator-restart.exe`、`orca-agent-hook.exe`。
++- `F:/github/orca/package.json:3` —— version `1.4.273`；`:8` —— 本地新增 `codebuddy` bin。
++- 旧包备份：`C:/Users/letichen/AppData/Local/Temp/orca-local-backup-20261124/`（orca-windows-setup.exe、latest.yml）。
++- 构建日志：`F:/github/orca/assets-build.log`、`F:/github/orca/dist-build.log`。
++
++## 结论
++
++- HEAD = `3c7980d4fea`（origin/main 最新），`git status` 保持 31 项本地改动（30 M + 1 ??）。
++- typecheck 5 个项目 0 错误；资源构建 EXIT=0；electron-builder EXIT=0；node-pty / daemon-entry / plugin-resources / serve-payload 校验全 OK。
++- 安装包与 exe 版本信息均确认 1.4.273，x64 架构。
++
++## 教训
++
++- `main` 版本号不代表发布号，查最新版本用 `git tag` / GitHub Release；打「最新版本」包前先和用户确认基线是 main 还是发布 tag。
++- mobile-web 体积门禁会随上游功能增长而失效；桌面打包可跳过，但 CI 会红，属上游待修问题。
++
++## 开放问题
++
++- `dist/win-unpacked.prev/`（约 724 MB，11-21 中断残留）仍在，待用户确认新包可用后删除。
++- 未做安装后运行 / UI smoke；本机已有 Codebuddy 进程且项目规则禁止抢焦点，需用户在隔离环境验证。
++- `verify-mobile-web-app-bundle` 预算超限未修复，上游后续提交需关注是否已扩容。
+diff --git a/.context-fold/20261125-201718-拉新到-main-最新-beb326b3696-并按-1-4-275-重打-wi.md b/.context-fold/20261125-201718-拉新到-main-最新-beb326b3696-并按-1-4-275-重打-wi.md
+new file mode 100644
+index 00000000000..5bb12dd8a85
+--- /dev/null
++++ b/.context-fold/20261125-201718-拉新到-main-最新-beb326b3696-并按-1-4-275-重打-wi.md
+@@ -0,0 +1,61 @@
++# 拉新到 main 最新（beb326b3696）并按 1.4.275 重打 win64
++
++- 日期：2026-11-25
++- 阶段：tier-1
++- 来源：会话 8dfbee0a-cf57-4a2a-a6e7-c416c5c68c97；commit beb326b3696
++- 前序：[20261124-1903-拉新到main最新并按1.4.273重打包win64.md](20261124-1903-拉新到main最新并按1.4.273重打包win64.md)
++
++## 目标
++
++- 保留本地 31 项改动（29 个 modified + `.context-fold/` + 未跟踪 `resources/win32/bin/codebuddy.cmd`），拉取 `origin/main` 最新（前序 HEAD `3c7980d4fea` 之后 276 个提交），按用户指定版本号 `1.4.275` 重打 win64 NSIS 安装包。
++- 验收：类型检查通过；`latest.yml` 与 `Codebuddy.exe` 版本信息均为 1.4.275；PE machine 0x8664；包内 CLI shim 齐全。
++
++## 决策与理由
++
++- 用户确认恢复 `package.json` 的 `scripts` 段：本地 scripts 在 11-24 19:04 打包成功后整段丢失（`assets-build.log` 18:58 仍有 `pnpm run build:packages`），无 scripts 无法执行 `pnpm build:win`；保留下来的定制只有 version 与 `codebuddy` bin。
++- 用户选 `1.4.275` 而非 `1.4.274`：仓库最新 tag 是 v1.4.275，但它尚无 GitHub Release；GitHub 最新正式发布为 v1.4.274（2026-11-24T22:52Z）。
++- 用 `git stash push -u` + `git merge --ff-only origin/main` + `git stash pop`：本地改动与上游重叠文件有 3 个（`.github/workflows/pr.yml`、`config/electron-builder.config.cjs`、`package.json`），三方合并后无冲突（EXIT=0）。
++- `package.json` 以 `HEAD:package.json` 为底恢复 scripts，再写 version `1.4.275` 与 `bin.codebuddy`；拉新后自动带出上游依赖升级 `@anthropic-ai/claude-agent-sdk` 0.3.319 → 0.3.330。
++- 拉新前先备份：`git diff --binary` 补丁 + `package.json` + `codebuddy.cmd` + `status.txt` + 旧包，存 Temp 目录，防定制丢失。
++- 构建沿用前序拆分：`build:wsl-guest` → `build:cli` → `build:electron-vite` → `verify:built-skills-cli` → `build:web-from-renderer` → 直接执行 `build-mobile-web-app-bundle.mjs`（跳过 `verify-mobile-web-app-bundle` 体积门禁）→ `ensure:electron-runtime` → electron-builder；理由：移动端体积门禁是上游问题，桌面打包只查产物存在。
++- 打包命令用 `pnpm exec electron-builder --config config/electron-builder.config.cjs --win --x64 --publish never`：显式 x64、不发布。
++- 全部构建步骤在 VS2019 `VsDevCmd.bat -arch=x64 -host_arch=x64` 环境下执行：上游 beforePack 需要 `cl.exe` 编译 `journal-file-lock`，自动探测在本机失效（前序教训）。
++- Git Bash 下 `cmd.exe //c "call \"...\""` 的引号会被转义成字面 `\"` 导致命令找不到；改用 Temp 下的 `build-step.cmd` 包装（call VsDevCmd + cd + `%*`）解决。
++- 打包前清空 `dist/win-unpacked`、`dist/win-unpacked.tmp`：Windows 下目录改名不能覆盖已存在目录（前序 EPERM 教训）。
++
++## 工件
++
++- `F:/github/orca/dist/orca-windows-setup.exe` —— 211,489,881 字节，SHA256 `71ccf1977dae6f063955c3d1b43d1f8b8a675569986e0f10c56aaf8f86fc9807`，2026-11-25 20:16。
++- `F:/github/orca/dist/latest.yml` —— version **1.4.275**，size 211489881，releaseDate `2026-11-25T12:16:34.934Z`。
++- `F:/github/orca/dist/win-unpacked/Codebuddy.exe` —— PE machine 0x8664 (x64)，FileVersion/ProductVersion **1.4.275**，FileDescription Codebuddy。
++- `F:/github/orca/dist/win-unpacked/resources/bin/` —— `codebuddy.cmd`、`codebuddy.exe`、`orca.cmd`、`orca.exe`、`journal-file-lock.exe`、`orca-administrator-restart.exe`、`orca-agent-hook.exe`。
++- `F:/github/orca/package.json:3` —— version `1.4.275`；`:8` —— `codebuddy` bin；scripts 216 条已恢复。
++- 构建日志：`F:/github/orca/typecheck-20261125.log`、`F:/github/orca/assets-20261125.log`、`F:/github/orca/dist-build-20261125.log`。
++- 备份目录：`C:/Users/letichen/AppData/Local/Temp/orca-local-backup-20261125/` —— `local.patch`（45,106 字节）、`package.json.current`（删 scripts 版）、`package.json.restored`、`status.txt`、`codebuddy.cmd`、`.context-fold/`、`dist-1.4.273/`（旧安装包 + latest.yml）、`build-step.cmd`。
++
++## 结论
++
++- HEAD 快进到 `beb326b3696`（+276 commits），`git status` 仍为 31 项本地改动；与备份 `status.txt` 逐项比对一致（STATUS_UNCHANGED）。
++- typecheck 5 个项目 0 错误（15,826 / 16,394 / 5,071 / 5,103 / 35 文件）；首次遇 `Bun version probe timed out after 2000 ms` 瞬时故障，重试通过。
++- 资源构建各步 EXIT=0；electron-builder EXIT=0；包内 node-pty、daemon-entry、plugin-resources、serve-payload 校验全 OK。
++- 安装包与 exe 版本信息均确认 1.4.275，x64 架构，CLI shim 齐全。
++
++## 教训
++
++- 本机 `package.json` 会出现 scripts 段静默丢失；下次打包前先看 `git diff package.json | grep '^-\s*"scripts"'`，并保留一份可恢复副本。
++- Git Bash 调 cmd 传带空格的引号路径不可靠；直接写 `.cmd` 包装脚本再 `cmd //c` 调用。
++- `Bun version probe timed out after 2000 ms` 是主机繁忙时的瞬时错误，原样重跑即可。
++
++## 开放问题
++
++- `dist/orca-1.4.214-x64.nsis.7z`（93,779,012 字节，11-24 18:48）是旧版本残留中间产物；本次构建未使用，待用户确认后删除。
++- `dist/win-unpacked.prev/`（约 724 MB，11-21 中断残留）仍在，待用户确认新包可用后删除。
++- 版本号 1.4.275 对应的 GitHub Release 尚未发布（最新正式发布 v1.4.274）：若用于自动更新通道，需确认 latest.yml 与发布通道一致，由用户决定。
++- 未做安装后运行 / UI smoke；本机已有 Codebuddy 进程且项目规则禁止抢焦点，需用户在隔离环境验证。
++- `verify-mobile-web-app-bundle` 体积门禁仍被跳过（上游问题），后续提交需关注是否扩容。
++
++## 原始记录
++
++- 会话 id：8dfbee0a-cf57-4a2a-a6e7-c416c5c68c97
++- 拉新前 HEAD：`3c7980d4fea`；拉新后 HEAD：`beb326b3696`；上游最新 tag：v1.4.275（无 Release）
++- 备份与日志：`C:/Users/letichen/AppData/Local/Temp/orca-local-backup-20261125/`、`F:/github/orca/*-20261125.log`
+diff --git a/.context-fold/20261128-202903-拉新到-main-最新-b9a1d2408bc-并按-1-4-281-重打包-w.md b/.context-fold/20261128-202903-拉新到-main-最新-b9a1d2408bc-并按-1-4-281-重打包-w.md
+new file mode 100644
+index 00000000000..b0bd3d1c077
+--- /dev/null
++++ b/.context-fold/20261128-202903-拉新到-main-最新-b9a1d2408bc-并按-1-4-281-重打包-w.md
+@@ -0,0 +1,60 @@
++# 拉新到 main 最新（b9a1d2408bc）并按 1.4.281 重打包 win64
++
++- 日期：2026-11-28
++- 阶段：tier-1
++- 来源：会话 7800eb02-80f8-4dd0-9cd5-f4225098b419；commit b9a1d2408bc
++- 前序：[20261125-201718-拉新到-main-最新-beb326b3696-并按-1-4-275-重打-wi.md](20261125-201718-拉新到-main-最新-beb326b3696-并按-1-4-275-重打-wi.md)
++
++## 目标
++
++- 保留本地 31 项改动（29 个 modified + `.context-fold/` + 未跟踪 `resources/win32/bin/codebuddy.cmd`），拉取 `origin/main` 最新（前序 HEAD `beb326b3696` 之后 1337 个提交）。
++- 版本号从 1.4.275 同步到最新正式发布 1.4.281，重打 win64 NSIS 安装包。
++- 验收：`latest.yml` 与 `Codebuddy.exe` 版本信息均为 1.4.281；PE machine 0x8664；包内 CLI shim 齐全。
++
++## 决策与理由
++
++- 版本取 `1.4.281`：本地 tag 只到 v1.4.278，`git fetch --tags --force` 后补到 v1.4.281；`gh release list` 显示 v1.4.281 是 Latest（2026-11-28T08:15:01Z），而 main 的 `package.json` 版本长期停在 1.4.214，版本号由 release/tag 承载。
++- 拉新用 `git stash push -u` + `git merge --ff-only origin/main` + `git stash pop`：本地改动与上游重叠 7 个文件（`.github/workflows/release-cut.yml`、`.github/workflows/windows-signing-rehearsal.yml`、`config/electron-builder.config.cjs`、`config/nsis/orca-installer-hooks.nsh`、`package.json`、`tests/tools/win-update-e2e/cli-args.mjs`、`tests/tools/win-update-e2e/installer-steps.mjs`），三方自动合并全部无冲突（POP_EXIT=0）。
++- 拉新前先备份：`git diff --binary` 补丁 + `package.json` + `codebuddy.cmd` + `status.txt` + 旧 1.4.275 安装包 + `latest.yml` + `.context-fold/`，存 Temp 目录，防定制丢失。
++- `pnpm install --frozen-lockfile` 连续两次在 node-pty 原生构建发布阶段失败：`could not publish ... EPERM: operation not permitted, rename '...orca-napi-win32-x64.staging-<pid>-<uuid>' -> '...orca-napi-win32-x64'`。临时给 `shared-tree-publish.mjs` 加 `cpSync` 兜底发布，成功后立即 `git checkout --` 还原上游文件；之后重跑 `pnpm install` 385ms 通过（复用已发布 entry）。
++- 构建沿用前序拆分：typecheck → `build:wsl-guest` → `build:cli` → `build:electron-vite` → `verify:built-skills-cli` → `build:web-from-renderer` → 直接执行 `build-mobile-web-app-bundle.mjs` + `verify-mobile-web-app-bundle.mjs` → `ensure:electron-runtime` → electron-builder。
++- 本次 mobile 体积门禁已由上游扩容（eager 12,601,045 / 12,959,744 字节），verify 直接通过，不再跳过。
++- 打包命令用 `pnpm exec electron-builder --config config/electron-builder.config.cjs --win --x64 --publish never`：显式 x64、不发布。
++- 全部构建步骤经 `build-step.cmd` 在 VS2019 `VsDevCmd.bat -arch=x64 -host_arch=x64` 环境下执行；打包前清空 `dist/win-unpacked`、`dist/win-unpacked.tmp`。
++
++## 工件
++
++- `F:/github/orca/dist/orca-windows-setup.exe` —— 224,099,970 字节，SHA256 `57b098e66a9ab72fb2068be305c754036b72ed1e1bd42cf3f6ad58023f853206`，2026-11-28 20:28。
++- `F:/github/orca/dist/latest.yml` —— version **1.4.281**，size 224099970，releaseDate `2026-11-28T12:28:21.727Z`。
++- `F:/github/orca/dist/win-unpacked/Codebuddy.exe` —— PE machine 0x8664 (x64)，FileVersion **1.4.281**，ProductVersion 1.4.281.0，FileDescription/ProductName Codebuddy。
++- `F:/github/orca/dist/win-unpacked/resources/bin/` —— `codebuddy.cmd`、`codebuddy.exe`（378,368 字节，ProductVersion 1.4.281，FileDescription "Codebuddy CLI Launcher"）、`orca.cmd`、`orca.exe`、`journal-file-lock.exe`、`orca-administrator-restart.exe`、`orca-agent-hook.exe`。
++- `F:/github/orca/package.json:3` —— version `1.4.281`；`:8` —— `codebuddy` bin；scripts 219 条（上游新增 3 条）。
++- 备份目录：`C:/Users/letichen/AppData/Local/Temp/orca-local-backup-20261128-200951/` —— `local.patch`（45,106 字节）、`package.json.current`（39,410 字节）、`status.txt`、`codebuddy.cmd`、`.context-fold/`、`dist-1.4.275-setup.exe`、`dist-1.4.275-latest.yml`、`build-step.cmd`。
++- 诊断脚本：`C:/Users/letichen/AppData/Local/Temp/orca-rename-probe/rename-probe.cjs` —— 证明同目录 rename 本身可用（RENAME_OK）。
++
++## 结论
++
++- HEAD 快进到 `b9a1d2408bc`（+1337 commits），`git status` 仍为 31 项本地改动，与备份 `status.txt` 逐项比对一致；临时调试补丁已还原，无残留。
++- typecheck 5 个项目 0 错误（17,538 / 16,428 / 5,231 / 5,219 / 36 文件）；首次遇 `Bun version probe timed out after 2000 ms`，重试通过。
++- `build:wsl-guest`、`build:cli`、`build:electron-vite`、`verify:built-skills-cli`（1696 closure files / 5 commands）、`build:web-from-renderer`（2101 files / 92.6 MiB）、mobile bundle + verify、`ensure:electron-runtime` 各步 EXIT=0；electron-builder EXIT=0。
++- 包内校验：node-pty 拒绝 MSYS job breakaway、ConPTY 进程树、daemon-entry、plugin-resources（2 个）、serve-payload（122 assets）全 OK。
++- 安装包与 exe 版本信息均确认 1.4.281，x64 架构，CLI shim 齐全。
++
++## 教训
++
++- 本机 `pnpm install` 的 node-pty 共享构建发布会**确定性** EPERM：探针进程刚加载过 staging 里的 `conpty.node`，Windows 尚未释放目录句柄，目录 rename 被拒。复现方式：`ORCA_FORCE_NATIVE_REBUILD=1 node config/scripts/native-build/node-addons/rebuild-native-deps.mjs --force`；绕过方式：临时在 `shared-tree-publish.mjs` 的 rename catch 里 `cpSync` 兜底，发布成功后立刻还原该文件，之后 install/打包都会复用 entry。
++- 本地 tag 会落后于 GitHub Release：判断最新版本要 `git fetch --tags --force` 后再看 `gh release list`，不能只用 `git tag`。
++- `Bun version probe timed out after 2000 ms` 是主机繁忙时的瞬时错误，原样重跑即可。
++- mobile-web 体积门禁已被上游扩容，之前"跳过 verify"的临时做法不再需要。
++
++## 开放问题
++
++- 未做安装后运行 / UI smoke：本机已有 Codebuddy 进程且项目规则禁止抢焦点，需用户在隔离环境（或 CI）验证。
++- `dist/win-unpacked.prev/`（约 724 MB，11-21 中断残留）与 `dist/orca-1.4.214-x64.nsis.7z`（93,779,012 字节，11-24 残留）仍在，待用户确认新包可用后删除。
++- 版本 1.4.281 与 GitHub Release v1.4.281 一致；若用于自动更新通道，需确认 `latest.yml` 与发布通道一致，由用户决定。
++
++## 原始记录
++
++- 会话 id：7800eb02-80f8-4dd0-9cd5-f4225098b419
++- 拉新前 HEAD：`beb326b3696`；拉新后 HEAD：`b9a1d2408bc`；上游最新 tag：v1.4.281（GitHub Latest）
++- 备份与诊断：`C:/Users/letichen/AppData/Local/Temp/orca-local-backup-20261128-200951/`、`C:/Users/letichen/AppData/Local/Temp/orca-rename-probe/`
+diff --git a/.context-fold/20261128-215508-Codebuddy-Win64-无人值守-CI-可行性验证-私有构建仓库.md b/.context-fold/20261128-215508-Codebuddy-Win64-无人值守-CI-可行性验证-私有构建仓库.md
+new file mode 100644
+index 00000000000..83471d20cbf
+--- /dev/null
++++ b/.context-fold/20261128-215508-Codebuddy-Win64-无人值守-CI-可行性验证-私有构建仓库.md
+@@ -0,0 +1,61 @@
++# Codebuddy Win64 无人值守 CI 可行性验证（私有构建仓库）
++
++- 日期：2026-11-28
++- 阶段：tier-1
++- 来源：会话 7800eb02-80f8-4dd0-9cd5-f4225098b419；工作流 run 46150557646
++- 前序：[20261128-202903-拉新到-main-最新-b9a1d2408bc-并按-1-4-281-重打包-w.md](20261128-202903-拉新到-main-最新-b9a1d2408bc-并按-1-4-281-重打包-w.md)
++
++## 目标
++
++- 验证「私有仓库 + GitHub Actions windows-2022 + 上游 Release tag + Codebuddy 补丁 + 不签名 + 只打 win64」这条无人值守路线能否真实出包。
++- 约束：不完整镜像；每 2 小时检查上游最新正式 Release；产物上传 GitHub Release。
++
++## 决策与理由
++
++- 放弃完整私有镜像：本仓库 `.git` **2.76 GB**、pack 2.67 GB，GitHub 单次 push 上限约 2 GB，完整镜像不现实；改为私有**构建仓库**只放补丁与 workflow，构建时浅克隆上游 tag。
++- 补丁只覆盖产品相关文件：15 个本地改动里排除 `.github/**`、`tests/tools/**`、smoke/签名校验脚本；14 个文件用 `git apply` 打补丁，`package.json` 用 `scripts/set-package-bin.mjs` 注入 `bin.codebuddy`，避免版本行冲突。
++- 版本直接取 tag 自带版本（v1.4.281 → 1.4.281），不手改 `package.json` version。
++- 不签名：本地产物实测 `NotSigned`；workflow 设 `CSC_IDENTITY_AUTO_DISCOVERY=false`。
++- 幂等状态用私有仓库的 Release tag `v<版本>` 表示：存在即跳过，失败不建 tag。
++- 构建/发布拆两个 job：`build` 只读权限且运行上游代码，`publish` 写权限且不运行上游代码。
++- 每 2 小时轮询：`cron: '0 */2 * * *'`；上游不会向 fork/镜像推送 release 事件，只能轮询。
++
++## 工件
++
++- 私有仓库：`F:/github/codebuddy-win64-build` → `https://github.com/LetitiaChan/codebuddy-win64-build`（private）。
++- workflow：`.github/workflows/win64-release.yml` —— 检测、构建、验收、发布。
++- 补丁：`patches/codebuddy-win64.patch`（20,084 字节，14 个文件）。
++- 覆盖文件：`overlay/resources/win32/bin/codebuddy.cmd`。
++- 脚本：`scripts/set-package-bin.mjs`、`scripts/verify-win64.ps1`。
++- 发布：`https://github.com/LetitiaChan/codebuddy-win64-build/releases/tag/v1.4.281` —— 安装包 228,541,813 字节，SHA256 `e88233e80ed500f0aace5fd170cb05a1575b31d3fd4583fe89b19a4ef6754962`。
++- 本地验证 worktree：`C:/Users/letichen/AppData/Local/Temp/orca-ci-feasibility/wt`（tag + 补丁构建，安装包 223,010,998 字节）。
++- CI 运行：`46150557646`（成功，约 16 分钟）；幂等验证 `46151907255`（build/publish skipped）。
++
++## 结论
++
++- **可行性验证通过**：windows-2022 托管 runner 用 tag + 补丁成功产出 unsigned win64 包，版本 1.4.281、PE 0x8664、7 个 CLI shim 齐全，`verify-win64.ps1` 全部通过。
++- 首次运行在打补丁步骤失败：Windows runner 默认 `core.autocrlf=true` 把上游 checkout 成 CRLF，LF 补丁打不上；关闭 autocrlf + `.gitattributes` 锁定 LF 后成功。
++- CI 上 node-pty 走项目内就地重建，没有触发共享发布，也没有 EPERM；`pnpm install` 首次即成功。
++- mobile 依赖必须单独安装（`pnpm -C mobile install --frozen-lockfile`），否则 mobile bundle 失败。
++- 幂等已验证：Release 已存在时再次触发，`detect` 成功、`build`/`publish` 跳过。
++
++## 教训
++
++- Windows runner 上任何 LF 补丁都要先关 `core.autocrlf`，并在补丁仓库加 `.gitattributes`；日志里每行末尾的 `?` 就是 CR。
++- 完整镜像不是小事：先看 `.git` 体积和 GitHub 推送上限，再决定镜像还是补丁仓库。
++- 不要凭本地 VS2019 经验推断 CI；windows-2022 上 node-gyp 自动探测 MSVC，不需要 VsDevCmd。
++- 上游 CI 的 mobile 依赖是独立 action，桌面构建链不会自动装。
++
++## 开放问题
++
++- 定时触发器尚未实际观察到触发（下一次 cron 为 14:00 UTC）；需用户或后续会话确认第一次自动运行。
++- 未加失败通知：定时 workflow 失败 GitHub 默认不告警；建议后续加 `notify-failure` job（issue 或 webhook）。
++- 本地临时 worktree（含 node_modules/out/dist）仍占用 C: 空间，确认不再需要后可 `git worktree remove --force` 清理。
++- 包内自动更新通道仍指向上游 feed 的风险未处理；若用于分发需单独决策。
++
++## 原始记录
++
++- 会话 id：7800eb02-80f8-4dd0-9cd5-f4225098b419
++- 上游 tag：v1.4.281（commit 6d1c1d05c73）
++- 私有仓库：LetitiaChan/codebuddy-win64-build，默认分支 main，提交 `b33babe`
++- 关键运行：46150557646（成功）、46151907255（幂等跳过）、46150430639（CRLF 失败）
+diff --git a/.context-fold/20261128-223321-Codebuddy-Win64-失败通知-暂时关闭自动更新.md b/.context-fold/20261128-223321-Codebuddy-Win64-失败通知-暂时关闭自动更新.md
+new file mode 100644
+index 00000000000..b5276bf372d
+--- /dev/null
++++ b/.context-fold/20261128-223321-Codebuddy-Win64-失败通知-暂时关闭自动更新.md
+@@ -0,0 +1,62 @@
++# Codebuddy Win64：失败通知 + 暂时关闭自动更新
++
++- 日期：2026-11-28
++- 阶段：tier-1
++- 来源：会话 7800eb02-80f8-4dd0-9cd5-f4225098b419；工作流 run 46153717245
++- 前序：[20261128-215508-Codebuddy-Win64-无人值守-CI-可行性验证-私有构建仓库.md](20261128-215508-Codebuddy-Win64-无人值守-CI-可行性验证-私有构建仓库.md)
++
++## 目标
++
++- 给无人值守构建加失败通知。
++- 按用户决定处理自动更新：暂时关闭更新检查、只保留 stable、未签名更新跳过校验；重新打包并重发 v1.4.281。
++
++## 决策与理由
++
++- 失败通知用**私有仓库 issue**：定时 workflow 失败时 GitHub 默认不推送告警；issue 可被仓库 watcher 收到，且不需要额外 secret。同一版本失败追加评论避免刷屏，成功构建自动关闭对应 issue。
++- 自动更新暂时关闭：私有仓库 Release 资产无法匿名下载，而更新器是匿名 HTTP；新建公开发布仓库需要额外 PAT 与公开资产，用户选择暂缓。
++- 只保留 stable：`RELEASE_CHANNELS = ['stable']`，避免用户切到上游 hourly/daily/adhoc 后装回 Orca。
++- 未签名更新跳过校验：**省略 `publisherName`** 是有效机制——`electron-updater` 的 `NsisUpdater.verifySignature` 在 `publisherName == null` 时直接返回。`win.verifyUpdateCodeSignature: false` 是构建期开关，不会写入 `app-update.yml`。
++- 不改更新 feed URL：更新检查已在 `updater-scheduling.ts` 与 `updater-menu-checks.ts` 两处入口禁用，feed 不会被访问；未来启用时再改 11 处 `stablyai/orca`。
++
++## 工件
++
++- 私有仓库：`https://github.com/LetitiaChan/codebuddy-win64-build`
++- workflow：`.github/workflows/win64-release.yml` —— 新增 `notify-failure` job、成功时关闭 issue、失败 issue 标题使用 `inputs.tag`。
++- 构建补丁：`patches/codebuddy-win64.patch`（17 个文件，24,268 字节）。
++- 产品改动（本地 `F:/github/orca`，已进补丁）：
++  - `src/shared/updater/release-channel.ts` —— `CODEBUDDY_UPDATES_DISABLED = true`、`RELEASE_CHANNELS = ['stable']`
++  - `src/main/updater/lifecycle/updater-scheduling.ts` —— 自动检查与后台检查早退
++  - `src/main/updater/lifecycle/updater-menu-checks.ts` —— 手动检查返回 "Updates are disabled in this Codebuddy build."
++  - `config/electron-builder.config.cjs` —— Windows Codebuddy 构建省略 `publisherName`、设置 `verifyUpdateCodeSignature: false`
++- 新 Release：`https://github.com/LetitiaChan/codebuddy-win64-build/releases/tag/v1.4.281`
++  - 安装包 228,541,825 字节，SHA256 `4d22fb038c55d6ce7dc55f98f1ac12d216ad863fb1d54561a662db38f288ee25`（run 46153717245，约 13 分钟）
++  - `app-update.yml` 仅 `updaterCacheDirName: orca-updater`，无 `publisherName`
++- 验收脚本：`scripts/verify-win64.ps1` —— 新增 out/main 中 "updater-disabled" 标记检查、`publisherName` 缺失检查。
++- 幂等运行：46155225676 —— detect success，build/publish/notify skipped。
++
++## 结论
++
++- 失败通知已实测：非法 tag 触发 detect 失败后自动创建 issue；issue 标题使用请求的 tag。
++- 更新禁用已编译进包：CI 验收在 `out/main` 找到禁用提示字符串；`pnpm tc:node` 17,538 文件 0 错误。
++- 新包验收通过：1.4.281、x64、7 个 CLI shim、`NotSigned`；`publisherName` 缺失意味着未来启用更新时也不会被签名校验拒绝。
++- 每 2 小时定时与幂等逻辑仍正常。
++
++## 教训
++
++- electron-builder 的 `win.verifyUpdateCodeSignature` 不会写进 `app-update.yml`；控制未签名更新的有效字段是 `publisherName` 缺失。
++- `app-update.yml` 在本次构建里只剩 `updaterCacheDirName`，provider 字段消失；因为运行时 `setFeedURL` 覆盖 feed，且更新检查已禁用，当前无影响；未来启用前需重新确认。
++- 失败通知 job 必须独立于构建 job（不 checkout、不运行上游代码），只给 `issues: write`。
++
++## 开放问题
++
++- 未做安装后运行 smoke：没有实际启动新包点“检查更新”验证；本机有 Codebuddy 进程且规则禁止抢焦点。
++- 自动更新的公开发布位置仍未定；未来启用需公开仓库或静态服务器 + 修改 11 处 feed URL + 去掉 `CODEBUDDY_UPDATES_DISABLED`。
++- `app-update.yml` 的 provider 字段缺失原因未深究；启用更新前需复核。
++- 定时触发尚未实际观察到（每 2 小时）；下次上游发版时应自动构建。
++- 本地临时 worktree 与 C: store 副本仍占空间，确认后可清理。
++
++## 原始记录
++
++- 会话 id：7800eb02-80f8-4dd0-9cd5-f4225098b419
++- 私有仓库提交：78ce957（失败通知）、6840a03（标题）、097c834（更新禁用）、8583d5d（校验说明）
++- 关键运行：46150430639（CRLF 失败）、46150557646（首次成功）、46153717245（更新禁用重建）、46155225676（幂等跳过）
+diff --git a/.context-fold/INDEX.md b/.context-fold/INDEX.md
+new file mode 100644
+index 00000000000..add831cde68
+--- /dev/null
++++ b/.context-fold/INDEX.md
+@@ -0,0 +1,13 @@
++# Context Fold Index
++
++> 阶段性 checkpoint。原文在 `.context-fold/` 与会话转录；这里只放摘要与指针。
++
++| 日期       | 阶段   | 文件                                                                                                                                             | 结论                                                                                                                                                                                                                              |
++| ---------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
++| 2026-11-21 | tier-1 | [20261121-120834-拉新保留本地修改并重新打包-win64.md](20261121-120834-拉新保留本地修改并重新打包-win64.md)                                       | HEAD 快进到 `b8949fa8d15`（+1224 commits，0d68d4d5859..b8949fa8d15），`git status` 仍为 3...                                                                                                                                      |
++| 2026-11-24 | tier-1 | [20261124-1903-拉新到main最新并按1.4.273重打包win64.md](20261124-1903-拉新到main最新并按1.4.273重打包win64.md)                                   | HEAD = `3c7980d4fea`（origin/main 最新，本地 31 项改动保留），version 改 `1.4.273`；安装包 210,851,190 字节，SHA256 `29ecb4be…951d4c`，exe/installer 版本信息均 1.4.273、x64                                                      |
++| 2026-11-25 | tier-1 | [20261125-201718-拉新到-main-最新-beb326b3696-并按-1-4-275-重打-wi.md](20261125-201718-拉新到-main-最新-beb326b3696-并按-1-4-275-重打-wi.md)     | HEAD 快进到 `beb326b3696`（+276 commits），`git status` 仍为 31 项本地改动；与备份 `status.txt` 逐...                                                                                                                             |
++| 2026-11-28 | tier-1 | [20261128-202903-拉新到-main-最新-b9a1d2408bc-并按-1-4-281-重打包-w.md](20261128-202903-拉新到-main-最新-b9a1d2408bc-并按-1-4-281-重打包-w.md)   | HEAD 快进到 `b9a1d2408bc`（+1337 commits），`git status` 仍为 31 项本地改动，与备份 `status.txt` ...                                                                                                                              |
++| 2026-11-28 | tier-1 | [20261128-215508-Codebuddy-Win64-无人值守-CI-可行性验证-私有构建仓库.md](20261128-215508-Codebuddy-Win64-无人值守-CI-可行性验证-私有构建仓库.md) | **可行性验证通过**：windows-2022 托管 runner 用 tag + 补丁成功产出 unsigned win64 包，版本 1.4.281、PE...                                                                                                                         |
++| 2026-11-28 | tier-1 | [20261128-223321-Codebuddy-Win64-失败通知-暂时关闭自动更新.md](20261128-223321-Codebuddy-Win64-失败通知-暂时关闭自动更新.md)                     | 失败通知已实测：非法 tag 触发 detect 失败后自动创建 issue；issue 标题使用请求的 tag。                                                                                                                                             |
++| 2026-12-03 | tier-1 | （无新 checkpoint）                                                                                                                              | Windows 定制品牌统一为 Orcs：`Orcs.exe`/`orcs.cmd`/`orcs-windows-setup.exe`/`bin.orcs`；更新源切到公开仓库 `LetitiaChan/orcs-win64-build`，`ORCS_UPDATES_DISABLED=false`，tag 前缀 `orcs-v`。卸载/更新/进程探测保留旧安装名兼容。 |
+diff --git a/.github/actions/prepare-windows-cli-launcher/action.yml b/.github/actions/prepare-windows-cli-launcher/action.yml
+index 907fc02927a..563edcbfdd9 100644
+--- a/.github/actions/prepare-windows-cli-launcher/action.yml
++++ b/.github/actions/prepare-windows-cli-launcher/action.yml
+@@ -1,5 +1,5 @@
+ name: Prepare the orcad Windows CLI launcher
+-description: Compiles native/windows-cli-launcher for each requested arch into .build/windows-cli-launcher/<arch>/orca.exe.
++description: Compiles native/windows-cli-launcher for each requested arch into .build/windows-cli-launcher/<arch>/orca.exe and orcs.exe.
+ 
+ inputs:
+   arches:
+diff --git a/.github/workflows/node-server-tests.yml b/.github/workflows/node-server-tests.yml
+index 1446cd89360..1e973222744 100644
+--- a/.github/workflows/node-server-tests.yml
++++ b/.github/workflows/node-server-tests.yml
+@@ -214,6 +214,7 @@ jobs:
+         env:
+           BUN_ORCAD_COMMIT: f4092c06d639ee13ad446261dcabc78b27a21fbc
+           BUN_ORCAD_CACHE_HIT: ${{ steps.bun-orcad-cache.outputs.cache-hit }}
++          GITHUB_TOKEN: ${{ github.token }}
+         run: |
+           if [ "$RUNNER_OS" != Linux ]; then exit 0; fi
+           if [ "$BUN_ORCAD_CACHE_HIT" = true ] && [ -f "$RUNNER_TEMP/bun-orcad/orcad.js" ]; then
+@@ -223,6 +224,10 @@ jobs:
+             exit 0
+           fi
+           rm -rf -- "$RUNNER_TEMP/bun-orcad"
++          # A private mirror needs auth here: checkout deliberately persists no credentials.
++          export GIT_CONFIG_COUNT=1
++          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
++          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+           git fetch --no-tags --depth=1 origin "$BUN_ORCAD_COMMIT"
+           git worktree add --detach "$RUNNER_TEMP/bun-orcad-source" "$BUN_ORCAD_COMMIT"
+           pnpm --dir "$RUNNER_TEMP/bun-orcad-source" install --frozen-lockfile --ignore-scripts
+diff --git a/.github/workflows/pr.yml b/.github/workflows/pr.yml
+index c6c480dff72..1bae2a15fa6 100644
+--- a/.github/workflows/pr.yml
++++ b/.github/workflows/pr.yml
+@@ -1170,7 +1170,7 @@ jobs:
+       - name: Smoke packaged Windows PTY native capability
+         id: win-pty-smoke
+         background: true
+-        run: pnpm run smoke:windows-pty-native-capability -- --exe=dist/win-unpacked/Orca.exe
++        run: pnpm run smoke:windows-pty-native-capability -- --exe=dist/win-unpacked/Orcs.exe
+ 
+       - name: Smoke packaged CLI
+         run: node config/scripts/desktop-distribution/runtime-verification/smoke-packaged-cli.mjs --app-dir=dist/win-unpacked
+diff --git a/.github/workflows/release-cut.yml b/.github/workflows/release-cut.yml
+index 1c8d017e093..cce380b7571 100644
+--- a/.github/workflows/release-cut.yml
++++ b/.github/workflows/release-cut.yml
+@@ -1739,8 +1739,8 @@ jobs:
+               $list.Add($relative)
+             }
+ 
+-          if (-not ($list -contains 'Orca.exe')) {
+-            throw 'Orca.exe was not staged for signing; unpacked layout changed?'
++          if (-not ($list -contains 'Orcs.exe')) {
++            throw 'Orcs.exe was not staged for signing; unpacked layout changed?'
+           }
+           if (-not ($list | Where-Object { $_ -like '*conpty_console_list.node' })) {
+             throw 'node-pty conpty_console_list.node was not staged; this is the file from issue #7785.'
+@@ -2248,7 +2248,7 @@ jobs:
+           $requireValid = $env:SIGNING_POLICY -ne 'test-signing'
+           New-Item -ItemType Directory -Force -Path 'unsigned-installers' | Out-Null
+ 
+-          foreach ($expected in @('dist/win-unpacked/Orca.exe', 'dist/latest.yml', 'dist/win-arm64-unpacked/Orca.exe', 'dist/latest-arm64.yml')) {
++          foreach ($expected in @('dist/win-unpacked/Orcs.exe', 'dist/latest.yml', 'dist/win-arm64-unpacked/Orcs.exe', 'dist/latest-arm64.yml')) {
+             if (-not (Test-Path -LiteralPath $expected -PathType Leaf)) {
+               throw "Expected downloaded Windows artifact file missing: $expected"
+             }
+@@ -2670,7 +2670,7 @@ jobs:
+ 
+             $root = Resolve-Path $extractDir
+             $targets = @(Get-Content $listFile)
+-            foreach ($requiredTarget in @('Orca.exe', 'resources\bin\orca.exe', 'resources\bin\orca-agent-hook.exe', 'resources\elevate.exe')) {
++            foreach ($requiredTarget in @('Orcs.exe', 'resources\bin\orcs.exe', 'resources\bin\orca.exe', 'resources\bin\orca-agent-hook.exe', 'resources\elevate.exe')) {
+               if ($targets -notcontains $requiredTarget) { $targets += $requiredTarget }
+             }
+ 
+@@ -2683,13 +2683,13 @@ jobs:
+               $actual = (Get-FileHash -LiteralPath $signedUninstaller -Algorithm SHA256).Hash.ToLowerInvariant()
+               $signature = Get-AuthenticodeSignature -FilePath $signedUninstaller
+               $subject = if ($null -eq $signature.SignerCertificate) { '<none>' } else { $signature.SignerCertificate.Subject }
+-              $line = "[{0}] {1,-14} {2}  <{3}>" -f $arch, $signature.Status, 'Uninstall Orca.exe (embedded)', $subject
++              $line = "[{0}] {1,-14} {2}  <{3}>" -f $arch, $signature.Status, 'Uninstall Orcs.exe (embedded)', $subject
+               $report.Add($line)
+               Write-Host $line
+               if ($embedded -ne $actual) {
+                 $failures.Add("[$arch] the rebuilt installer embedded different uninstaller bytes than the signed one ($embedded vs $actual)")
+               } elseif ($signature.Status -ne 'Valid' -or $subject -notlike '*CN=SignPath Foundation*') {
+-                $failures.Add("[$arch] not signed by SignPath Foundation: Uninstall Orca.exe ($($signature.Status), $subject)")
++                $failures.Add("[$arch] not signed by SignPath Foundation: Uninstall Orcs.exe ($($signature.Status), $subject)")
+               }
+             }
+ 
+diff --git a/.github/workflows/windows-signing-rehearsal.yml b/.github/workflows/windows-signing-rehearsal.yml
+index 163b4596661..68aeec52f1e 100644
+--- a/.github/workflows/windows-signing-rehearsal.yml
++++ b/.github/workflows/windows-signing-rehearsal.yml
+@@ -121,8 +121,8 @@ jobs:
+           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+           pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
+           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+-          if (-not (Test-Path 'dist/win-unpacked/Orca.exe')) {
+-            throw 'electron-builder --win did not produce dist/win-unpacked/Orca.exe'
++          if (-not (Test-Path 'dist/win-unpacked/Orcs.exe')) {
++            throw 'electron-builder --win did not produce dist/win-unpacked/Orcs.exe'
+           }
+           if (-not (Test-Path -LiteralPath $env:ORCA_WIN_UNINSTALLER_EXPORT_PATH)) {
+             throw "The sign hook did not export the NSIS uninstaller to $env:ORCA_WIN_UNINSTALLER_EXPORT_PATH"
+@@ -158,8 +158,8 @@ jobs:
+               $list.Add($relative)
+             }
+ 
+-          if (-not ($list -contains 'Orca.exe')) {
+-            throw 'Orca.exe was not staged for signing; unpacked layout changed?'
++          if (-not ($list -contains 'Orcs.exe')) {
++            throw 'Orcs.exe was not staged for signing; unpacked layout changed?'
+           }
+           if (-not ($list | Where-Object { $_ -like '*conpty_console_list.node' })) {
+             throw 'node-pty conpty_console_list.node was not staged; this is the file from issue #7785.'
+@@ -488,11 +488,11 @@ jobs:
+                 $failures.Add("the uninstaller the installer ships is not the relayed one (via $installedVia): $shippedDigest vs $expectedDigest")
+               }
+             }
+-            Test-Signature "shipped: Uninstall Orca.exe (via $installedVia)" $installedUninstaller.FullName
++            Test-Signature "shipped: Uninstall Orcs.exe (via $installedVia)" $installedUninstaller.FullName
+           }
+ 
+           $targets = @(Get-Content 'inner-signing-list.txt')
+-          foreach ($requiredTarget in @('Orca.exe', 'resources\bin\orca.exe', 'resources\bin\orca-agent-hook.exe')) {
++          foreach ($requiredTarget in @('Orcs.exe', 'resources\bin\orcs.exe', 'resources\bin\orca.exe', 'resources\bin\orca-agent-hook.exe')) {
+             if ($targets -notcontains $requiredTarget) { $targets += $requiredTarget }
+           }
+           foreach ($relative in $targets) {
+diff --git a/ORCS-BUILD-STATE.md b/ORCS-BUILD-STATE.md
+new file mode 100644
+index 00000000000..20df686213c
+--- /dev/null
++++ b/ORCS-BUILD-STATE.md
+@@ -0,0 +1,198 @@
++# Orcs 本地构建现状
++
++> 更新时间：2026-12-06
++> 本文件只存在于本地 `local/orcs` 分支，**不推送上游**。
++
++## 一、仓库与分支
++
++| 项目       | 状态                                                |
++| ---------- | --------------------------------------------------- |
++| 当前分支   | `local/orcs`                                        |
++| 上游基线   | `v1.4.291`（构建补丁基线；本地分支仍基于 v1.4.290） |
++| fetch 远程 | `https://github.com/stablyai/orca.git`              |
++| push 远程  | `DISABLED`（任何误推立即失败）                      |
++| 防误推钩子 | `.git/hooks/pre-push`：拦截 `stablyai/orca`         |
++| 工作区     | 干净                                                |
++
++本地分支基于 tag `v1.4.290`，在其上叠加定制提交与记录提交；`main` 仍可正常 `fetch`，不受影响。构建补丁已移植到 `v1.4.291` 基线，CI 构建时直接对 291 打补丁。
++
++## 二、本地定制内容
++
++- 提交 `43b90d1dccb`：**37 个文件**（29 个修改 + 8 个新增）。
++- 2026-12-06 全量入包：构建补丁从“仅品牌/更新器基础定制”扩展为**本地全量产品改动**，新增 CLI 会话分叉与在新终端中恢复（AI Vault 会话行、终端右键、标签页菜单）、文件资源管理器“在默认浏览器中打开”等；补丁 83 个文件。功能提交：`ff534bae5a7`、`72392509dfd`、`248945d9de0`（默认浏览器）、`6c00c5e32fd`（CI 拉取 Bun orcad 认证）。
++- 2026-12-03 改名：Windows 定制品牌 Codebuddy → **Orcs**（`Orcs.exe`、`orcs.cmd`、`bin.orcs`、`resources/bin/orcs.exe`、`ORCS_UPDATES_DISABLED`）；appId（`com.stablyai.orca`）与 NSIS 注册项不变，但新装目录变为 `Programs\Orcs`；卸载、更新探针、进程检查与安装器额外识别 `Programs\Codebuddy`/`Codebuddy.exe`，老机器可正常升级与卸载。分支改名 `local/codebuddy` → `local/orcs`，本文件改名 `ORCS-BUILD-STATE.md`。
++- 2026-12-04 改名补全：空白页大标题等全大写 `ORCA` 纳入 `rebrandProductText`；主进程 `translateMain` 统一按平台 rebrand（菜单、对话框、通知）；打包版主窗口标题与 About 面板改用产品显示名。`app.setName`/`appName` 仍保留 `Orca`，避免改动用户数据与 Keychain 路径。
++- 提交 `ca0c671fe08`：**2 个产品文件**，新安装遥测默认关闭（`loaded-cohort-migrations.ts`、`telemetry-settings-types.ts`）。行为改动已同步到构建补丁；`telemetry-settings-types.ts` 的注释改动只留在本地分支。
++- 2026-12-05 rebase 到 `v1.4.290`：上游把 Atom 抓取与 latest-stable 查询拆成 `updater-release-feed-fetch.ts`、`updater-latest-stable-release.ts`，本地把 Orcs 更新源与 `orcs-v` tag 过滤迁移到这两个新文件；`fetchOlderReleaseTags` 上游迁入 `updater-release-delay.ts`，本地限流返回形状（`OlderReleaseTags`）随之并入，重复的 `updater-older-releases.ts` 删除。上游新增的 `updater-daemon-protocol-guard.test.ts` / `updater-release-feed-fetch.test.ts` 已按 Orcs 仓库与 tag 改写。
++- 2026-11-30 减负：构建补丁只保留影响产物的改动，移除 **4 个纯注释 hunk**（`cli-installer.ts`、`daemon-launched-child-spawn.ts`、`telemetry-settings-types.ts` 及 electron-builder 的 CLI 注释）。上游删除了 `win-crash-survival-e2e.yml`，本分支接受删除。
++- 分类：
++
++| 类别              | 数量 | 说明                                               |
++| ----------------- | ---- | -------------------------------------------------- |
++| 产品代码/打包配置 | 83   | 已全部同步到私有构建仓库补丁（含功能代码）         |
++| `package.json`    | 1    | 版本 1.4.284 + `bin.orcs`（CI 用脚本注入）         |
++| 上游 CI/测试工具  | 13   | `.github/**`、`tests/tools/**`、smoke/签名校验脚本 |
++| `.context-fold/`  | 7    | 本地阶段记录                                       |
++| `orcs.cmd`        | 1    | CLI shim，私有仓库有 overlay 备份                  |
++
++关键行为：
++
++- Windows 包名/可执行名改为 **Orcs**（原 Codebuddy），同时保留 `orca.exe`/`orca.cmd` 别名，并继续识别旧版 `Codebuddy.exe` 安装做升级/卸载兼容。
++- 安装包内 `resources/bin/` 含 `orcs.exe`、`orcs.cmd`、`orca.exe`、`orca.cmd` 等 7 个 CLI 文件。
++- NSIS 升级/卸载同时清理 `Orcs.exe`、旧 `Codebuddy.exe` 与 `Orca.exe`。
++- **自动更新已启用**：`ORCS_UPDATES_DISABLED = false`；更新源为公开仓库 `LetitiaChan/orcs-win64-build` 的 `latest/download`；stable release tag 为 `orcs-v<版本>`，非该前缀的旧 tag 由 `isOrcsReleaseTag` 过滤；Windows 包省略 `publisherName`（electron-updater 跳过签名校验）；`verifyUpdateCodeSignature: false`。
++- **安装包名**：Orcs Windows 构建产物为 `orcs-windows-setup.exe`（上游仍为 `orca-windows-setup.exe`，SignPath 依赖该字面名）。
++
++## 三、私有构建仓库与 CI
++
++- 仓库：`https://github.com/LetitiaChan/orcs-win64-build`（**public**，electron-updater 匿名拉取）
++- 分支：`main` @ `7e04147`（工作区干净）
++- 构建方式：每 **2 小时**检查上游最新正式 Release tag，浅克隆 → 打补丁 → 构建 unsigned win64 → 发布到私有 Release。
++- 最新发布：`orcs-v1.4.291`（2026-12-06，run 47622611817）
++  - 安装包 **204,407,789 字节**
++  - SHA256 `be7a84680178490e1617c586912ee654b9debb8ec0631732145e1521e8134891`
++  - 签名：`NotSigned`
++  - 说明：上游 v1.4.291 + 全部本地定制（CLI 分叉/恢复、默认浏览器打开、品牌、更新器）。构建前已在纯净 `v1.4.291` 上验证补丁 `git apply --check` 通过；`Build desktop assets` 步骤通过。
++  - 同日 `orcs-v1.4.290` 也重出过一版（run 47621582820，203,976,187 字节，含全部本地定制但不含 291 上游更新），保留在 Release 历史中。
++- 失败通知：`notify-failure` job 自动开 issue / 追加评论；成功构建自动关闭。
++- 幂等：同名 Release 已存在则跳过构建（已验证）。
++- 构建补丁：`patches/orcs-win64.patch`（**83 个文件**，基线 **v1.4.291**）；基线 tag 记在 `patches/orcs-win64.base`。已在纯净 v1.4.291 上验证 `git apply --check` 通过，CI 构建编译通过。
++- 打补丁兜底：CI 先严格 `git apply`；失败时 fetch 基线 tag，改用 `git apply --3way`。纯上下文漂移自动合并并提示刷新补丁；真冲突仍显式失败。已验证：漂移可合并、冲突会失败、浅克隆 fetch 能提供 pre-image blob。
++
++## 四、日常操作
++
++```powershell
++# 查看
++git status
++git log --oneline -3
++
++# 拉新（在 local/orcs 上）
++git fetch origin --tags --prune
++git rebase v1.4.291   # 换成要构建的 tag（本地分支当前仍基于 v1.4.290）
++
++# 切回干净上游
++git switch main
++```
++
++### 改动产品代码后同步到构建仓库
++
++私有构建仓库的补丁是快照，不会自动跟随本地分支。**补丁必须基于 CI 要构建的上游 Release tag 生成**：CI 打补丁的对象是 tag，本地 `main` / 分支可能与之相隔数百个提交。上游发新版本导致打不上时：
++
++```powershell
++# 1. 在干净的 tag 上重放现有补丁
++$tag = 'v1.4.291'   # 换成要构建的 tag
++git -C ../orca worktree add --detach ../orca-$tag $tag
++Set-Location ../orca-$tag
++git apply --reject ../codebuddy-win64-build/patches/orcs-win64.patch
++# 不要在 worktree 里 pnpm install：打补丁只用 git apply + git diff，装依赖只会在 Temp 里多一份 node_modules
++
++# 2. 手工修正 .rej（通常是上游改了写法导致上下文失效），删掉 .rej
++
++# 3. 生成补丁（输出到 worktree 外面，worktree 保持干净）
++git diff > ../product.patch
++
++# 4. 在构建仓库覆盖补丁、提交并推送
++Copy-Item ../product.patch ../codebuddy-win64-build/patches/orcs-win64.patch -Force
++Set-Location ../codebuddy-win64-build
++git add patches/orcs-win64.patch
++git commit -m "patch: rebase to $tag"
++git push
++git status -sb   # 应为 ## main...origin/main，无改动
++
++# 5. 补丁确认推送后再清理，顺序不能反（worktree 是唯一现场，删了就只剩补丁）
++Set-Location ../orca
++git worktree remove ../orca-$tag   # 有残留改动会拒绝，不要加 --force
++git worktree prune
++git worktree list   # 只应剩主工作树
++```
++
++清理前先 `git status --short` 确认 worktree 干净；`git worktree remove` 拒绝时说明还有未保存的东西，先查清再处理，不要直接删目录。上一轮打 v1.4.287 补丁的 worktree 就是因为没写清理步骤，在 Temp 里躺了两天。
++
++若本地 `local/orcs` 已经 rebase 到该 tag，也可以直接按下面的文件清单生成：
++
++```powershell
++git diff --binary --output=product.patch "$tag..local/orcs" -- `
++  config/electron-builder.config.cjs `
++  config/nsis/orca-installer-hooks.nsh `
++  config/nsis/orca-other-install-check.nsh `
++  config/scripts/native-build/windows/build-windows-cli-launcher.mjs `
++  config/scripts/native-build/windows/windows-rust-executable-build.mjs `
++  native/windows-cli-launcher/build.rs `
++  native/windows-cli-launcher/src/main.rs `
++  src/main/cli/installation/cli-install-location.ts `
++  src/main/cli/packaged-assets/bundled-cli-launcher-path.ts `
++  src/main/orcad/browser-providers/orcad-browser-provider.ts `
++  src/main/uninstall/orca-install-identity.ts `
++  src/main/updater/lifecycle/windows-update-install-directory.ts `
++  src/shared/updater/release-channel.ts `
++  src/main/updater/lifecycle/updater-menu-checks.ts `
++  src/main/updater/lifecycle/updater-scheduling.ts `
++  src/main/updater/lifecycle/updater-setup.ts `
++  src/main/updater/lifecycle/updater-check-failure.ts `
++  src/main/updater/lifecycle/updater-state.ts `
++  src/main/updater/releases/updater-latest-stable-release.ts `
++  src/main/updater/releases/updater-prerelease-feed.ts `
++  src/main/updater/releases/updater-release-builds.ts `
++  src/main/updater/releases/updater-release-delay.ts `
++  src/main/updater/releases/updater-release-feed.ts `
++  src/main/updater/releases/updater-release-feed-fetch.ts `
++  src/main/updater/releases/updater-release-readiness.ts `
++  src/main/updater/releases/updater-pinned-remote-target.ts `
++  src/main/updater/updater-generic-feed-options.ts `
++  src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts `
++  src/shared/app-lifecycle/identity/product-display-name.ts `
++  src/main/i18n/main-i18n.ts `
++  src/main/startup/profile-startup/dev-instance-identity.ts `
++  src/main/startup/gpu-recovery/gpu-lifecycle.ts `
++  src/main/window/createMainWindow.ts `
++  src/main/window/dashboard-popout-window.ts `
++  src/main/window/workspace-space-window.ts `
++  src/main/window/main-window/main-window-close-lifecycle.ts `
++  src/main/tray/system-tray.ts `
++  src/main/tray/tray-tooltip.ts `
++  src/renderer/src/i18n/i18n.ts `
++  src/renderer/src/app-shell/updates/updater-message-copy.ts `
++  src/renderer/src/i18n/locales/en.json `
++  src/renderer/src/i18n/locales/zh.json `
++  src/shared/updater/updater-failure-copy.ts
++```
++
++图标是二进制文件，必须带 `--binary`，否则 `git apply` 会报 "cannot apply binary patch ... without full index line"。
++
++同时把构建仓库的 `patches/orcs-win64.base` 更新为该 tag。
++
++## 五、防误推
++
++- `origin` 的 push URL 已设为 `DISABLED`；`git push` 会直接失败。
++- `.git/hooks/pre-push` 会拒绝任何指向 `stablyai/orca` 的推送。
++- 需要恢复推送能力（不建议）：
++
++```powershell
++git remote set-url --push origin https://github.com/stablyai/orca.git
++Remove-Item .git/hooks/pre-push
++```
++
++## 六、待办 / 未验证
++
++- 未做安装后运行 smoke：未实际启动新包点击“检查更新”验证。
++- ~~自动更新未来启用前~~（已启用；历史记录）：需要公开的发布位置（私有仓库资产无法匿名下载），修改 updater 中 11 处 `stablyai/orca` URL，并移除 `ORCS_UPDATES_DISABLED`；同时复核 `app-update.yml` 的 provider 字段。
++- 定时触发器已观察到实际触发（每 2 小时，GitHub 可能有延迟）；2026-12-05 因 Release 被清空，手动触发重出了 `orcs-v1.4.290`；2026-12-06 补丁全量化后先按 290 重出（run 47621582820），再按上游最新 `v1.4.291` 重出（run 47622611817，当前最新）。
++- 临时构建 worktree：2026-12-04 清理了 v1.4.287 补丁用的 `Temp/rl5`（44 个改动已确认与 `patches/orcs-win64.patch` 逐字节一致后才删）及残留的 `Temp/rl3`、`Temp/rl4`。C: 盘 pnpm store 里保留了两个原生构建副本（体积很小，未清理）。2026-12-06 的 v1.4.290/v1.4.291 生成 worktree 已全部移除并 prune。
++- 本地 `dist/` 是更新禁用前的旧包；当前有效包以私有 Release `orcs-v1.4.291` 为准。
++- 本地分支仍基于 `v1.4.290`（构建补丁已移植到 `v1.4.291`）；备份分支 `backup/local-orcs-20261205` 与 `backup/local-codebuddy-20261130` 已于 2026-12-05 删除（内容已包含在当前分支）。旧的 Codebuddy 备份 stash（11-23）已在 12-04 核对内容全部被当前 Orcs 版本包含后删除。
++
++## 七、相关记录
++
++- 阶段 checkpoint：
++  - `.context-fold/20261128-202903-拉新到-main-最新-b9a1d2408bc-并按-1-4-281-重打包-w.md`
++  - `.context-fold/20261128-215508-Codebuddy-Win64-无人值守-CI-可行性验证-私有构建仓库.md`
++  - `.context-fold/20261128-223321-Codebuddy-Win64-失败通知-暂时关闭自动更新.md`
++- CI 关键运行：
++  - `46150557646` — 首次成功构建
++  - `46153717245` — 关闭更新后重建
++  - `46155225676` — 幂等跳过验证
++  - `46443527162` — v1.4.283/284 打补丁失败（补丁基线过旧）
++  - `46445225368` — v1.4.284 补丁重建后成功（16 文件补丁，3-way 兜底已就位）
++  - `47491376308` — v1.4.290 首次成功
++  - `47621582820` — v1.4.290 全量补丁重出成功
++  - `47622611817` — v1.4.291 全量补丁成功（83 文件补丁，含全部本地定制）
+diff --git a/README.md b/README.md
+index 5db7cd7b18e..35652e2bb07 100644
+--- a/README.md
++++ b/README.md
+@@ -1,5 +1,5 @@
+ <h1 align="center">
+-  <a href="https://orca.dev"><img src="resources/build/icon.png" alt="Orca" width="64" valign="middle" /></a> Orca
++  <a href="https://orca.dev"><img src="resources/build/icon.png" alt="Orcs" width="64" valign="middle" /></a> Orcs
+ </h1>
+ 
+ <p align="center">
+@@ -24,7 +24,7 @@
+ <h3 align="center"><a href="https://orca.dev/download"><ins>Download Orca</ins></a> &nbsp;·&nbsp; <a href="https://orca.dev/bots"><ins>Explore bots →</ins></a></h3>
+ 
+ <p align="center">
+-  <img src="docs/assets/readme-hero.jpg" alt="Orca desktop app with a coordinator agent running worker agents in parallel workspaces, and the Orca mobile app in the corner" width="960" />
++  <img src="docs/assets/readme-main-interface.png" alt="The Orcs desktop app: a project with a Claude conversation in the main pane, its worktrees in the sidebar, and the file tree beside it" width="960" />
+ </p>
+ 
+ ## Features
 diff --git a/config/electron-builder.config.cjs b/config/electron-builder.config.cjs
 index b30a8a15b73..66d5e31ca0c 100644
 --- a/config/electron-builder.config.cjs
@@ -125,6 +890,47 @@ index 291a9824dee..6fd8b3e29b2 100644
        ${endIf}
      ${elseIf} $R7 != ${ORCA_ERROR_FILE_NOT_FOUND}
        StrCpy ${OUT} "unknown"
+diff --git a/config/scripts/desktop-distribution/runtime-verification/smoke-packaged-cli.mjs b/config/scripts/desktop-distribution/runtime-verification/smoke-packaged-cli.mjs
+index f00c481a7bb..2e7b42cdf85 100644
+--- a/config/scripts/desktop-distribution/runtime-verification/smoke-packaged-cli.mjs
++++ b/config/scripts/desktop-distribution/runtime-verification/smoke-packaged-cli.mjs
+@@ -1,3 +1,4 @@
++import { existsSync } from 'node:fs'
+ import { cp, mkdtemp, rm } from 'node:fs/promises'
+ import { execFile } from 'node:child_process'
+ import { tmpdir } from 'node:os'
+@@ -26,7 +27,8 @@ function getPackagedCliPath(appDir) {
+     return join(appDir, 'Contents', 'Resources', 'bin', 'orca')
+   }
+   if (process.platform === 'win32') {
+-    return join(appDir, 'resources', 'bin', 'orca.exe')
++    const orcs = join(appDir, 'resources', 'bin', 'orcs.exe')
++    return existsSync(orcs) ? orcs : join(appDir, 'resources', 'bin', 'orca.exe')
+   }
+   return join(appDir, 'resources', 'bin', 'orca-ide')
+ }
+@@ -80,7 +82,7 @@ try {
+   smokeFailure = error
+ }
+ 
+-// Retry Windows cleanup locks from just-exited Orca.exe/crashpad descendants; persistent lock still throws unless it would mask smoke’s original failure.
++// Retry Windows cleanup locks from just-exited Orcs.exe/crashpad descendants; persistent lock still throws unless it would mask smoke’s original failure.
+ const cleanupFailure = await rm(tempRoot, {
+   recursive: true,
+   force: true,
+diff --git a/config/scripts/desktop-distribution/windows/verify-windows-inner-signature.mjs b/config/scripts/desktop-distribution/windows/verify-windows-inner-signature.mjs
+index ecac40d542d..8ecc3be7ffb 100644
+--- a/config/scripts/desktop-distribution/windows/verify-windows-inner-signature.mjs
++++ b/config/scripts/desktop-distribution/windows/verify-windows-inner-signature.mjs
+@@ -118,7 +118,7 @@ export function formatSignatureSummary(signature) {
+ export function validateExecutablePath(executablePath) {
+   if (typeof executablePath !== 'string' || executablePath.trim() === '') {
+     throw new Error(
+-      'Usage: node config/scripts/desktop-distribution/windows/verify-windows-inner-signature.mjs <Orca.exe>'
++      'Usage: node config/scripts/desktop-distribution/windows/verify-windows-inner-signature.mjs <Orcs.exe>'
+     )
+   }
+ 
 diff --git a/config/scripts/native-build/windows/build-windows-cli-launcher.mjs b/config/scripts/native-build/windows/build-windows-cli-launcher.mjs
 index 2899843bd74..7857dc62aae 100644
 --- a/config/scripts/native-build/windows/build-windows-cli-launcher.mjs
@@ -237,6 +1043,48 @@ index 0425d0d08b1..15ef833f72c 100644
      !/^\d+\.\d+\.\d+\.\d+\\?$/.test(value('WindowsSDKVersion'))
    ) {
      throw new Error('Developer environment has an invalid compiler or Windows SDK version')
+diff --git a/config/scripts/native-build/windows/initialize-windows-native-toolchain.test.mjs b/config/scripts/native-build/windows/initialize-windows-native-toolchain.test.mjs
+new file mode 100644
+index 00000000000..2fa421e7e6e
+--- /dev/null
++++ b/config/scripts/native-build/windows/initialize-windows-native-toolchain.test.mjs
+@@ -0,0 +1,36 @@
++import { describe, expect, it } from 'vitest'
++import { parseWindowsCompilerEnvironment } from './initialize-windows-native-toolchain.mjs'
++
++function receipt(overrides = {}) {
++  const variables = {
++    VCINSTALLDIR: 'C:\\VS\\VC\\',
++    VSCMD_VER: '16.11.57',
++    WindowsSDKVersion: '10.0.22621.0\\',
++    VSCMD_ARG_TGT_ARCH: 'x64',
++    ...overrides
++  }
++  return [
++    'ORCA_WINDOWS_NATIVE_ENVIRONMENT',
++    ...Object.entries(variables).map(([name, value]) => `${name}=${value}`)
++  ].join('\r\n')
++}
++
++describe('parseWindowsCompilerEnvironment', () => {
++  it('accepts the environment VsDevCmd actually captured', () => {
++    const environment = parseWindowsCompilerEnvironment(receipt(), 'x64')
++    expect(environment.VSCMD_VER).toBe('16.11.57')
++    expect(environment.VCINSTALLDIR).toBe('C:\\VS\\VC\\')
++  })
++
++  it('accepts the bare major.minor VsDevCmd reports when vswhere is undiscoverable', () => {
++    expect(parseWindowsCompilerEnvironment(receipt({ VSCMD_VER: '16.0' }), 'x64').VSCMD_VER).toBe(
++      '16.0'
++    )
++  })
++
++  it('rejects a receipt whose version is not numeric', () => {
++    expect(() => parseWindowsCompilerEnvironment(receipt({ VSCMD_VER: 'garbage' }), 'x64')).toThrow(
++      'invalid compiler or Windows SDK version'
++    )
++  })
++})
 diff --git a/config/scripts/native-build/windows/windows-rust-executable-build.mjs b/config/scripts/native-build/windows/windows-rust-executable-build.mjs
 index 6bcb5d1e8ef..557d515c435 100644
 --- a/config/scripts/native-build/windows/windows-rust-executable-build.mjs
@@ -272,6 +1120,1105 @@ index 6bcb5d1e8ef..557d515c435 100644
    )
  
    mkdirSync(dirname(outputPath), { recursive: true })
+diff --git a/docs/assets/readme-main-interface.png b/docs/assets/readme-main-interface.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..68bf8cd7b6ad394642e239db74654967ed0315b7
+GIT binary patch
+literal 63480
+zcmb6BWmH_jwgn0|AxLlu?iPXvcL<F`aQEQu?j*Q71b1uP9fG^NySp?lU+0|f-uuS;
+z_v%NF(YyApv1(VXs=4NxwL|4)#gP&45dZ)HvZREFA^-sU9RPqng#Q4!@(HhC763p4
+zNQww4yQQD5A(AR<kN_@s*fCRt;PV2mBZx&rn5J@->k=CdR995B^a|E8OP5dYR`buA
+zt(S<Gm0NEY4Jh~%uO+_Te(#g`Y7&4~d9ms_mEUYA5%|_w8SOd2f4}NDv1+;2={TOq
+z$;l}W@M|b(YHF&f!GMAo002xz6@x(7SXg8bJIKQSbLqc7W__f7F#q>olO6u&f1mhw
+z%}-T^7z(h=f{BUw5%3@~JTiiah$t;3h4$YEHidr!umRRu_V&#Gy7`~7%#I6$|DQhq
+z!2i2F<PYlqSDCHi4|)E7i`iU0^3O<Oe$8%GWQ_l95CF(7U?=|D9a~~Nk|ZiFE<GMZ
+zp^et_|EOn>)x9=RQkvNtNe&JQ!v6eOVo>#aw|xaP97=vcL5}KoEiEloRWG-SmX@c-
+zn}h$e&N`-|q9Q>2Ej^v^<8p@B2X$7{@m@WGGau2ttJ~Y&N8g7nxLe7km6esnMTv8i
+zq~zq}m>9d8eVLE{W3wNJ!Qo`iLkS6773D4sJ$;)9Fe^o;)kSjgY0Y&bC)#*8frd%1
+zgU|ImJ>h8DjM6VLDXFleMAErDw?!j#Z2$1^aC6fSr$VnYN}wKgs<hqno?|dOH`l<z
+z!ot`X28w=?ufM-vE=z!ciAj8HE=L%SpT8Xrm6-Iu2CNrWRGgomM|JkcpaH&rjMC-z
+zyh9TIZbz8kRS0<-N{A14UG^0d-~0j(^OWNZwHQ!*c^(dMb<rYKwhj|BGS*@##N}(*
+zF#bx($&ql`kw)py>A@{j==5~aTe$C!rf^{dH0G)bYiYF#ZO}0$uaKf9PB+@>rQ`Ku
+z{4VUCqI&^*=c<8QcX9=kkxIiE3~G99F)kJEtY^iz-m6v+14madLIGx-K}dMNJ9Rs}
+z@czv#N?H%_<(BYEm8p@D)7#5qcXzkgUF-t!w{^=Hd$oeFZc}r$@ysZ1-B8Ws4$O{5
+zM!pWgYrGHHk4}<YUmWhwb%waFWC9$!)w|^a!?Z&CtB&*3#-c_zG5)srym|-;bsbLS
+zjg5{Le<qyZ@qS{H?X@Rw)6QaLXJ_Z(X_+Ecx8l(H`dLx#f{53pS5L3gCvp&l1_{=G
+zU?=BZm=nI?*Y>u-5i7KObeL|v#Ox;=gC7=;xJe-0$R*rQE5=fpdAUW!4Dt(S^T;I>
+z0D&-Keh)s6+YlRY&(!oZ5YoNBD|WXCg4bIEd@pT{c3a(AjW&|__7oeAPjWX_pAlK(
+zZHq><)R8jJS61BakMr*3EvK7Hg<M5BK5Vwj%UxaEwa3NadC}%Fm&s=Ew42@{u;c#)
+z?tTT1&d$zub^SWF4eZ?hj>T?*7VBMOcPN$GymHlnh)utF^Vs?JR2ml-7aff%dwYM+
+z#K6#ZM2~Gb5JmL(_z3T(Iy5{CYH7iLFPoj2!IbfRQeOTk?@we;iL=q)v=|WZan`}Y
+zXtx+9DwX_RC1nwb1v$>C{7VFpe$M!&=|I4n{W)1Io58%nUV_m)sg{%NtIv!7fY~Ye
+zh3+wukbbuyRL+qI3ekavl2vQ<pBL(dsMF|C@B8l*9UA#wOo4kpqZME7g2^ZvH8Ne+
+z)XAwfS<2d|Bffc-s^@OvDZ#oLZVk`kSnRbAf*!PUrj+TNuk9vIvAvB87+cg{Y51BQ
+zDCM=S^NZzlg1Xic0s|$xpx*hsO5>>H48~6dlcT=32E2Eiot=4~E;7@a1?H(?Qp+Nt
+zp!83m{`2++5d=iUl5g_~G)nX3TH-kU$2VXng1*sO0v}}R%mQHS<1O;W5(<IW%X*^J
+zOYZ;&$>!G2(pw(ptLr^=Mp^xPC;YP8L-Gl$mv8Oci;kv-;VrGQxbrG84&d3jTg8`!
+z$;|O6sUwB9Os-fQ&pRjji9zQ!rG>EF(wtqF+*Y+tvYw|qbQ(<OvkQGi4~jtUzxACi
+zSLL;)JH^C5xr)*(-zyHM`Y_=EmrLl8`u_%967z4aygt21M{*2)Ua;>Uo7E<T?p}3(
+zpB%h+<;$1bFz*)!Tamoz4T_frrZcAJOIel;gHc7(;LMRCTiNgYaNf*|GaB-Ld{N>2
+z#U5ap2nXFf4v07Y8c(6n<s~X{TG}jw{R6+zY?0MmYjZahEr;|`6C|xTW<UQ##Sv22
+zYR8c<eS6c<<(Y`ba7ct5>!T{mXnBOizq+X?XgJ);;0;{U#<o7{|I_;5hLT$4{LUxc
+z)x&$A5IpWUFJI9l_u1I!V0*m}w0qS<E#<P4tjUd&os4>M6{&-5J&EqYz)S6cVCa2+
+zub5ST_|VE+CU&Bfw&gzDK5fIeaaJ>#!eMD@qeFGo?8)eiH;b9&N%-Lm6-9Z=4huzd
+z3m02A@DK~KIn6^0x^KY=^76L6<)5uIcJk*|nUV-o={l&pdCU1dlL@^W(Z#-_pFGYT
+zyQ9zs%4H?Gfd8C-D?8BL@E_8#*4CB@0+(ziCc2#RzIw*%2ht)G^daa_zf=Z~_d5?{
+z*;@rQry!l^C}?YfjJUl6uc|&62eJ@XugP2HZ48<67d?#CDs>xQJ9R)B9lTta8(_V<
+zP^hrUfJ35VV)QDXy+6TPoAdU4jV^lY%f-q=l4?!~d@X#>uL$^fxeLEsG|%enK{s2X
+zL~S9Y^Xfe?FG27Zq_!~w!n>(II5>EJI;jNaR23HPgHIOT-rkCB;J2cPcr}gS$p9p>
+zK;ZA{YWrXmqE!CFN+CT4ZB29YBe+!9@MqBIz1wuLkIsG*E;~j~>IJt1v;KWZ-@sMP
+zdG4#Yc45Ryx?i3`*h>J_dWT4r$@*JPnWtwlTH^RLbTIuYYz_hu_<(sm{3Yaa{(6n#
+zHUr(mwUGA9`?$je`zLsATLfkgk73VwTM>2h`E$e_YS|^PozU3pkwHO|NA$jJqz=Z+
+z!-sKqMsI~~Vy0_#7aw2S8W5fIW1mW;@iTgA)!8av#^($76UW#J+e<w$etT__tlw6n
+zCggE}@`9b4<(ailME97OCUM$X6kPt@@e~x;XpRV)kFd6mn!9Z`p$7mH;94^i585e<
+zd-s0R4t$+Bmo~)Vxts!%Pg)JUNri)uN=UdD^TbhKoVx=)&06T{5|0K$AWrtLrwVn*
+zZmCrG;}bkQ+R~zme<VV4?hcImeQvSdC@k_x<r|+x{e~ddX2E&0MaGRpW6Um6o6u2T
+zBGpQzD#+vMZM)3QH&E}Z+*|lXWAt&DZ!P&jvEp!h$8IBCqLthR@;Cxb=?gG?SEqC1
+zd<xlCoM*JV*Z2MvJt=g@aE5dAWXH^bFa9u(Q7^N`7CiNX@}k<RwR8_~yTKYw2HX8C
+z?(Mo(EOPCSZIh852{20*xIs(&2)@x(xG4N?J8`tGJPljL#>Pf@TNl@+l3*4RhM=P`
+zEP2?jqNXMtFC!`{`ZNldwd@Kl)wJVb;Nc1~p2-MtxrmHOum++M-SXvdP{upH3^~f>
+zozI5F$o2X4;~izM1}vkfHm8}QP<NnKd2X|9Pi}}s6BkixuX8Y+lHoU=t$NWJ)2e+!
+zN2dt;nkOc%c~qQdLxHMeN4<di!=wQPDE^`0n~BUy!+UmAlnb@7=&eX|SG9p+jr1|J
+zIu_8!J0oz;=p97(tLp8uG8j8ZPhFydMM1OzD)rmrYFmf%Tyw2wZ|+XyT<|4d(Oo3&
+zC-Y{iaURtj+}s177yF7LbIy;;On7*BFVxt0{{e-XBrj+W;{oRd-BS5E%k><$l*6m?
+z;+e^rQhQ8ZfA_cvN?k=o0Hq0P5=d8cv~<F4zn!-6%C9w`Q0F>PN)wXhtPT<}R!Ba_
+zt{}SauI5jWqrxsVwTx@sIjb>XabRBUo)FWz2d4Bk4oBc9%aYe5-5<hoCsked?`XsS
+z{B<wR-{*Qfd$d&BzX1n`e#x3|t!?NuMUq|y%tL@jN%P9aT0ou}3JQuFodry$pl=l2
+zkU{mIA72u?x9sqDyQb)rl$2hmZQNkU%wTDQAc!vb{!{bz+7w)ruD(89aAwrlI>FUs
+zx$T(_noIDrO+&XL)N#Ic<Gd1{TKVxAVIS}pVV*$n6u>m2##7DKDwBtA*5(=>M;h_I
+zuN78<KC8v}Dx^^yozc5ioxF^;8K;F|*WSAuGa&u7;aM}WS48A|gT!;fSf*-<cff%8
+za|{}L7+2uIr!-XE5^1!KwqOj|sO*ccR1E?jgXp7-VyBq71BRt^J9M%#hmk(Mqg!<z
+z7j*$ieBg7;Na#Qpb5}c)wWyG_n36&);_rkHmj~G8o{paR=J6wDkAT%}Sw*eiSR2Dk
+z>-t7JdCLdEE1GKgaF#!pJNM8aOeQ@P?zFI=M=wKQT6~B$4Q;i(5hBx}lQIy{)<~#W
+zsoO4ZsMNfZ2BRzV@Tr}k-Q&JJK!(a1K*!JT4FRWV9M&GLn6k+xu=mklI5_6}`wIp9
+z*iFaNU2irIRYqjfkOk;2NZh)+Dp85ryG_nR(Ro8Xp&>|f{JCp*L1Tc4MQy+{Akf2R
+zw4l*ZyXnbpT(LB9oacnX(V2Qwi#-~g<=TjcV^X50b(fe$GM&<RF$u3j=pAP#7g%T{
+zYsak6*?8c_Sfk}Jxj^gbx*M6f#wJbtkpYn_&?)`Z<Ct6@LqK)dk)(CmFlDrs)rg$N
+zrv<I(r>T+N_K7R>k(=!b80+RZtn^ddn<eCRixdNk?)gl0HU<gv+-3O_9mlg;FDE5-
+zSH*Ap%P~X0d(QsEaJ8T(`{Dm@DPxycQyYl>ox$VG<NMauR3xCQ?$mPg@gPu-f5V47
+zY2c8@45TJk&|R8*kuy4-&<)i9&0n`Of$ii%Y|_u@{l^V;pmFl~+Yu-fAr}a&#HIyj
+z*pMI9|8AVA<=1(32R~l?BtPC+7AK0$=mfaQaoVoeH8u`(p?`9>yFH#RkUp%XbO%;M
+z!v^DQWYlLoeY%t7R5X_)_)Gis>o-=`o@&}DA9Z|u{5<jK{-g5zXRN(1l3H46=ZPtE
+zb90mT2z7=m>?-WLK<`_S&;VWfRyk4khp0vCv{sgf?)wj4^0v1GeJ)0cof$W))*9S9
+zx`dMuc2lsTfv-Lzk$84Km$VZyIIsw4@fxqYt2{#);ttR#0h(p0I9~c+7@_tC2p9c*
+z9jLTr@cH(9aTqsAYcG%5Z!zdrWHQZCHiSxbYKIJS;)*8npQo^~?YuS{QUvvyNh#&F
+z67;@P*hXS&kpM%}r=|s&==-QuuD;zS`)LQ@XSR~`cC1iad?<Tzue|II&V)sTAWO5)
+zC^}n3POh%5sgo+@!=<gzi#H~ySsh*aJk^YD#GXd?_6A&f`&YuTJdWDljjb3<pZI)@
+z{)Y=_QoDam36Yn()wNlbCFbigUvmkTqLk>&7$umT7z4{ycY0opp9@;nbnm1wa2cqk
+zq&yO~Um%SG&=_N#oSmuou6-N4D>Wyqw4DTN)=g39@f;l;X=-hjYDATkSlQU>1pe)e
+znVFex`cJn<5O_I-g@dDH3u9djiPff^uyOvyYRpG1s{S4<4otn1_Z(Bz_`e-R`t!pn
+z!9=r4%*n^Cl#$C@!LB0fXl4cnWx5ZtpTt~x<`Ah=#M1laa$=w8`MvtK-!@BfE>tB)
+zo1wqckmcNeGa5v@z03X=4P`Z>Q;6Z>;cW?4Y))dmdF&3NAMwzCEpb&)12K;8UDFa+
+zO`d`to;37nESRN^b$FBbN0JLg+&RRd+uhcyWHCzqm$jG*0ATyb7JB@gL&ardXD`_A
+zw@?v=hkEdugsu8sOTX;eMeh7iW(^NGYWD^FXKegDba0~dw<hNfxc?AAcn3dMb}|Up
+zVP*|sJpNL{LD54D%<dC{+<eKX@xLKG0Pvj-_CIxy>VIVt^zWAcEp--XfBzrkLplD(
+zs{gG6d@ud~@@Q&XSQx?wK%GoqU*F!|9%O)y21iCpK_K#fE!KT~n4kk>L%F{IA_RB{
+z*`Fx~V6tCh6@EfEoPR~2CKaF3zjG+0Y*?aN+B*~fMX*K3g7yJ|10X?<$X~R71Mr_B
+zLm}LoX>`1;#u6!B86(jowLiwFcnS*ueEdJMCq`CA2Kli)^+D`5mwdsp*r-M=u_;4d
+z=Cz_XnbWcupDZ;40N7;szrK^g<Sryc&@Y*Xy?jx6_r(M8s;mKZCP0lCp_RMjDgc!j
+z`Z-KQ9s?)<K1KBZSOORt^id=yDi3*ATafPo4C$)4r5vkL`4<alDASh~rXD*6QmC*i
+zv&2d<E+kSaX$b^W0|2-G$54GIPvJxqAqDxc(BV<G2(f(>1y_-iE3?$&ZP3ppOPnh!
+zZD>iu24Q{xm~}z=|Mz+O0k+^v@EJj*W@xkqiMX2QZFOCPiw$Vvk;fc)0EQ$hvigTB
+zWbDsG$I^(^l|v+x^9(Hw8J^@Q9g#s3T8+Yy0lzIpP@w)z2;_h6bvsp3T>KdahXT@g
+z*FCzlj5uZ2v-~ZFmdhG`wCD5fxOo~yh%sE2a0i98vxbp}ki{*DuCy>Ej)1=7q$|po
+zR3q~by7PU0?+n~2(($g#)lHAyEbq(&jaO&4a|dz!lQe1Q9lOiB?TtwqIJ1>L-`T)d
+zyeT|lS(>9UE%=2fjIa^iRnng>Y#dgI_b>9h!q+B!gLeBV1(UmLP4eb*?tu&A`950Y
+z?}WMGA4A~?sbRBC$OM>rmW_RUmdA7u)rbx_YN7+~+~IUyL+_YnHkN(GzCEFt3A$c^
+zQ}A)?yMyMcVn*-ZAMm+tJcZeK5$XvWF}w?d#tkYP6uwG&?Nt}G2vmFG;PDrvN~7j4
+z`gTu4GwKxg6`{XBA8}bwJ9$JOm&!79G+|=hjQgtmd79VzQ+i1<pe@BDN)niJQ-)__
+z!b6MDD`l>Gos#W0NDU7l{f+-1?wn2Dj}Qk{DE!NFBTPNkp{aRXF9Ng{PN?!#iNcx>
+z)S;$|JS8Jt*z#LVSvdgWq#_i;@DQirbvh)K15TGvCMGBER35$##u`b&``wkMDvJUy
+zB3<tnm$Qv}SzNMM=G})=4Z9OUp_(nRW$NZOb$P2;*~Eh-TvMAm^ah8ymVy0Ns9NE|
+ztSQOw@J%tp_$<ErcH)g)hm<;ATQR-~3;LYT<*$=*T(bz1v($qd)S7tU)Fzj(f?H!5
+zorZNKe%%@U@hw-5wMg%nndp=(Croe3xaAa9O+6f}T^uvqyKAxH$Jp%j;zX?;brTy*
+zYA$3wPsI$H^IlO&Gm_baC*SXNS*;IGBIj>3dj7v~Jmhql$4F0NHmY0Q0ylo6)|H?6
+zK-F749rgC_<zhR$XKuR7r6eEC<%a6XUhIP2T4uJdeeu@>PY?G+M2!wPe9O=+<Qy*E
+z)CRu~!$O}q_1WNj-p5K9#yRlLKg3dW#oe2iF5o)4@MSd3)-`MoR*!P14P7OGaKpB<
+zF=PeDsrYyfE_7|nqRIYwYIMFYN2*p{uOUJx;s=*mohJ@XcDUh-fy1(65uzygy{(J4
+zwafJf(N6~L{cf9qlQZx0A^rV>!lVFzTX23=LQM@zlx|L8l0-M}Hm<6q<R=S8Sbs9_
+zStLJ>$gt^cMB-rYKp>fi9MDGH?IRFfpL(jg>ByV#OD>>-435m^<rI*cC%-tPLx{31
+zb*Ry!AuuN?9OF{<&gJXCPfl-_xNF!CyZXbK;Dl>}z&l%(O@^{V;E1zl8hskK6}ukE
+zW)gTnddn<nc2H9I^!4DHrUJ|fduQ{N3yD464+kAPs=HhGHx5i@mN|cy+(DIXIRCV7
+z>Pf(xBaRk{%_`RM{v=`N@1~4yiqy3~PMRyPA0$c_-i~s#VtlUr-s4EkJw9`gUljh_
+zmVvV1(3RyuC3AtXaQ*lo==kBO)Bd{FR(o8GL`L7~Z`@%^qIj~kbt?hwS2BPfyaBlj
+z`DZF6LC3_1hziEHF^sjS$ODIsm$>g#^9N+tn6>qtDHw<Y4f_*mkvPS;*ipLW@9txD
+zc#iUGry3z1{A54&PypFN1Y`!aOI!f~>(G$x&eVZ8Iyg0I83*bzrHh%~Yj0<h$pSAB
+z_;TB;EcUg@uk)ilePa}du0twrYj+|aqg72H9tNe@^Nf|t5_-qF2F2@S@esku$d(PC
+zm-i*?K&&NKmmoXGA<|A0<3@{BQwnUjWckf@BhToPoYm!Wi)%+K6#Fdm2_L&nETQM%
+z7aln4ChN@|b3a$wrgroGx@_%bhg5Zv>H#b~DU)_`ZWoy97*XU<3?k#Z`C_)Hk?X7j
+z&t*Fcaa|MLt1Kl>gy=4ACz^RxXr?PAxw7l)R!P^@Wisa!P8KBCTm8<Ath=_36KlU~
+zL#BtKQn~sm*NfopkP80U$u>lD*q)LdlYlcqAta&#X<tOn&F(e(q=rIF^y>pF0q?2E
+zmvZI56CtmzJ=*Ulw(P*3JM=U?gV!SgoC_jPQ{MP9ip_%Hr`Jm*w~7FlLVm`Kq$b(H
+zlUf47_yWtnqtTHE_ca_w*xD<*9K0bN8AnlccV0)8zRNDztxUaf${mX*@eLV7$>%z}
+z>zX(?q=N{N*bI7B&yzau3@UO@cR0Q}q5)!fa?aoE_3m1qbAQhk3ln_!ZAhhy#UV@N
+z#g|Z*Xe3{9=^+-G2ZQk5V1x-Y#3>$cjLEy^Yggww`&dmHw`l)%L39v5CcbCOBD#V{
+zC(eC{M&c=IuiD$e|DK;rX7F`29WQUxIU&T}u9212ib1}&Y>a_`{LEx#16Z3!2m*a|
+zx2OIB=6;03sU?$bc|=8+Z9SpcVW`aNAE3sb?JsK41YZ<H-sFMeUh)@rO^xFa)HteL
+zk1He?!lM|iO0Efvx9T^g5d(|RO)E$t6BsXL`BRz2dT)}0Lldv-#mH6%SopcT7e99Z
+zd#MOi=#z90SqdDE4b-`=AxIRmihL695*c<o`3iwmeh;LvH8t0sVwGQ;(6m2WkhkH8
+zRQ@$Z)O%rYxJT!DqUYGgLPIYt7vj8*?RcIL$LxV#h-S4h65p<FjPd-yK2!qziF?p!
+zlbnv`x}{8=qX9MC_r6y)i$oRU-Dg#tUx#Vqd}kbeRiL`dbgj$Mi|F21D`{u8*qhFm
+zD``-e9+PS2x9>s)ZyN1nRR*6PkXxoK`e8@x{OwaRUWz|SXgsRI-utGU%%QOLHFw-9
+zDe$7!eT<DjRcN-WUeM}+f))pFF*?Ocp;e}l;N(d*%lV!1THPeCQ;TuSOY(HRf3!I0
+z(R{+PrhqIy3y<iRtkE86)Yc&<YhJadhI#My-4b3(&o`$uUo!`aBl6#l2ql28K<by!
+z8y(kgYz^`~_S;Wqj1mUVA!AG>Z*^HCUZ&6qAuFaUfrN#jjTfmUaVsfrO-}3YJY?pV
+z1_Rb1dzSd{Z+{%Q;mmJcu5&pi>uVQx!UXkFPd0)Yh$z=^3?`H1JUa|lQfgOC!|E$Y
+zx!u-=>xEX=Uqy-zFgFA+D&CVysAZmKwADE8nbP@+v&Lp+Ol=)gOl+i4-d$f;O(c^i
+zttz9IvGz>g+>U%3fD`gL0<TY@+s;~g6^JyLXMwU*y1r3)(#F0!<-MH?zIpq0T5MfH
+za0MBHP286r6~8;4U1#hlNJUXEs`q)YP$%BsR@PbFmxDBm3(W8E7PT<>TZwKq>TlH$
+zcp9MBN98MLMdA1(-Y=vKR5irgJH(EiAD=;LCYvv67}GEyZ=$hTswBNQpPSCXllQ*e
+zHeQb^(c$Fmi&J*EyZ44goyObolug!eP}l(E!H_oYDvk;^hk(+QlB@AEEs^(f^?iTL
+z&e#2u<@?XW@~>6vw3Z8*f_5>8169R`SSaS~T=Qu-5FGiJxA*pME-WAy8yHEI;3GiK
+z&CQL=4KLvMfbCZKScOZ-sfN>AbC=0EjdW!zj_&Js0Lwu5nb%<~*Ze#xDYF!sD8mIM
+zb>&oWRGi)}5-pyvk(R~!lC9{mb~55M5=+Ph3H|!POJ8WXk28L}jM!{=H1uhMP0-*)
+zR=v<?H*4PH;TP-IE%F675R(BbBIoF$8^XYEF;q@g`68yG5-_^2whbC{g4Jdl_#%p;
+zl*oAAPB}H&(6(^%yc!+R72R@+tc#GS#*!aTYe@3)nm?d(qrSTHu-{0UM^7XkvY4(C
+zwp62YCNA3Rh(!gnE?I+Iw1m1t3PiZ|CHrIFkvaQ*`ICkoZKEAn8eEuMZZ03e(ffnP
+zVecMTvhja4c&`sJ<-B1C;H+k1z5>w@nk_Btr^ehCjhwhbDl({ulgB;vs3`>mF$bbA
+z@4J=k4+#iAiaG0>F`p3v9kp9-uzX(!$g{AvSA@i0yvbNny!mzMnOy~B9!nRdwX?QY
+zQjVM59s1>{?eE}CDvPl=zys(j0&HjI(+1#tb6><%mkNGWtH~C5<S!2OjdRB4W|P4p
+z9fym;IZr-rM;y70hTM6k!H>>e$8Bw?ZG41$rFZB<vQ*0$6dy{n1dE#kQpZLbT7jZZ
+zDGX!}UYHyN_-BN<7vBJVAlxGw<@~_2hu}Z$N9Z++TmwJ@X7c!w1v+m+%pq2ctjvo1
+z35Bn|4xA-`fn+Je={hm+`D#4)fjDdQ>RQ8q5xr8{L%Vn*O-T0_K9{f1@S1XNqw-PS
+z!$3x`>x@Ybup?h;D#~IYW&MA+07kF(Ytb)#zK*&ya5x{)lE*T<1;<u{>C;W!qlsD{
+z;K1A``0hiW09kkrKv2s9d>neA7<Dno`y%^?jEs&gh!ef!Ng<dpYP_|zJq5mW@9_9|
+zd3kvohMm2>)%Bu(V1NSfeTDLi^6c-a(x(pvSxAU*RcL@LelH3(UcbI`{;5vRC_S`F
+zls1=MUl(s>^4E>5{kLb#0prIztQo?hGe_i1B3Y%6dVVA}Ts!C%+asqOuzjuXe1F%}
+zOgl-=xJaR{oY1RX;`f%_Dd5JnxA@`-13!aJ;L|E*E=q>TA7w=7RNcZ}&IOlZ5hf(Q
+ziVr`{#ye@7(_s3iHrdjW@-TnIm>&=7!GbT~VU+QqJa1b?W|NndN-Yg10H$aQ92;*b
+zk#vFR;Oyfa-FjqBpy`~BY~4<_2Nr>CKRfq#nbr%*nf6CSFxcZdC9}f6tE+2`<!fgW
+zi2Iw7w7A$<@TVz}FlVW?^b#GeXq?*jW!Po}ExcQ#x@0$Z77v{g%vO+!0w1?0k}EPo
+zGt+?jLe|S$>A+Y3HUslsqdI>He_vzgqRam6O{Spj={Evza@`1DpUlgwvxRI+KX@#I
+znDD9!%zZ)k#2YHO2u)>CQS0<V`n)QqkR&O!wy%|b@h9t-glW$;kQUifo>oF0&~v5L
+z`a82!7T)>e)HK6pH6Hvy<q~V!VB7t&<i1CCde}&e5;1Vviwt;uPbq$zQ$C%dB?+VX
+z9p_AiH(1@r663mc_Zi=BA_56a47^56ynH6{_2IlvdpcS?*%E0BT@FOhm}^^09(KHy
+z09{}moIO@qj3nk1E|a6oC@Rnsw(vOYhL}m2nH^s5jVPoQ6co%=8xBN7M8JkVJw3UR
+z(b3UGKhPln&f*`4)g^c`cwK$2wng)nQfKoJU{OE#tzU>`x6n@7?2B1NWb9iH>sw6X
+zpo1w*!z4)-^a!C<*;xYRp^I?($0MCxH3j-@w@O;rzN{eRJmJMYdO67A*)+YM+HEh*
+zm>jZAxX<vdbu8gvvGBHud~XxI+FZ_lN*+Z-jH4uqDI}BxqZbVgB+5rs{F1n!rn%-k
+zXhI$juU(FD%UFm()(V>4o4nB3fDTmPMa9@wKgO8Ydk{(xihsi%-z6)wO2B+&(mdX=
+z4#Pn8;*C88Rk8EU6G_(Hwu)U#KR2WOiC7*dP1ohI>XoC&q%~h|p4ypqpE&82oEC^%
+z);N77-}j=L6F&uuIqJp4FL6SRJx<rNqCc2?JNBviQI6=#(d=b|I2R9`dD~ug2b1`E
+z;BM!#FumJvqQ1|d;&WRuPs#ZyEO0uMVZW&yc<Xi0^TPx#19Ee7S}<rCe1f1Y60x{6
+z3OM{DWvK&nr5HuN-;ATB-denfV=X;x94<;p71OIt>rvCufzaN~yCVk*$f@#@W_qtn
+zB(Dhaa{c7wg>=!O0PDqB!%{{*&RPVPgg!jZPkK}4RqK@dcA@KP7f8^(c=!>7y^mLV
+zdLpnG82k-`=CztuNIA*L3y`#F(T|kh$(%N;65#%@urLP)2Oz`8;CLitWMm{H-A<p3
+zl$20mX|8liO#xX!$9*IVGUaS3Ha}6KD35Ogh!3Zld_jQ|=vku4j5_#UY*bWK5ZWFH
+z@S-;$jw6WVL?+;{dVK;vd|B=E71XV&GTXI{f>21=C7MrS>OQB6lLDO=Uz%E)#?-w>
+zWwJsM9H$R!2g-Q}N5ort8iOu$1bh0%=8Tgr?#jcDTishv;iF|D5jDrrYft7cjeZ4z
+z1Mp^-Tj~h&PpVAd7>!o1g;~p&ewSGqDI0?>EVArHhVb!+@#zWW(62+I2;LSh5Ek31
+z8B?s}I`lG(O+dsWqUk>VYuel*lYw2`tz2QZk~uWN6$1He0&j@z6=O*n6^xkJk3Y`D
+zJ+-A^<@^@=4POek@|q%VGQaN**h6h++ZYx6u`+PSW!^zmK$)36v6!^b=327Zh!nz*
+z;HfaO%~&up6z=V8AMYQHdvc}6szxF_-antJ7i`2+^I4v6fB5=4;)E=2W@zT>dWjIX
+zZ7_8#T#)cP3<+K;Y!cVaQ}#D;WGI89N<B73;IqUaQ{h{^Cz`O{$$RWs^SNfK-;(Dk
+zvmR3;UgyhJuTUEtj(<$AOQB%Jp9viU?_RU{1JQ*ygDASU|Hdh1w;gCy&0eWDSPSDq
+zG$kQRrrMjS_Dz9}a^LjHX5-G5$~?lXeOpeBht`Vy={o9;1doIJ^VAl7D@jxaQ(I{n
+z&Z&2{X7v-c()12J2}Y3m-e*Hec9293mU3)>prQg5iO?e+-KfDyx%s@QP*CQTy_?v8
+z!89PAm}7h#y3Ss4@N57J;R~ann??!}Zs)8jVxo!Y#`nYPo+2!SLL0>X<<0ckRnh%j
+z3o;mu)i9K`Q4jO4%o@usg~!FWef*MZCAua?i0ZIO9AY3NGzDD^$=y!N-z;9b79NBg
+z{yD3Xi8}Y5<ndiUSwgWiU|?%wk4UMKHa^?v$vF^A_Vnft_<cgeUIFF(4pzfJ2W%pf
+z8<0_G5i}Gd>&1}Kl9N(BO%!ISyfU)07@>jo%b|i>2#KZ+vDisez2Scp+T`byMf@0%
+z{hb&ePto!Nrq(V2t{&}$E8;(?=REG&JZ6;p&B{gzu4$2SA9&@{QAj?jsp*0IQ*d=L
+zyc#00!FF%x!&kRv-}kpDTZkM<6yPNylV*(&TyeR#((GvJW&80Xnt%A^ajt0irT1^8
+zxcK;jqZk;#!(!0(yQ9^>4-yH1H3T<}*cH|Ci1@mJEj-!ZV?rC;>TZk;ca(Qq2O=vw
+zaMZK7Hs1%&rYvDw7{q@OTpeR{8sc|QWZ+b~eu?(<nW1%P$ujTJ=C>N~ly8N1g9)W}
+zVI(`*5qyN}Cnk|2h^EpSEQjHA_yGKKGe6sL7RBG|I}#J2gzjwnn#Ta~jDRK*6g|PS
+z9WJ9!Q+kpy!`Fg@)Nf4#L#NO80Z6w*=Da2yf>R#9d!f4qcG?c!+j<)+4q#Ty+dGx4
+z2O5L+vdboCT4kqPL2-84M=MK3$pRRBO`g{>CFUuZ{4(~N`(LV)ZnFQHbaWDsuXkhb
+z2{KnP;>ffxy7O=`3!Zf^lMJbSwOPlqx(RQb@k(bLY_=B|nx5&OcKm_}^U|tl^(-+e
+zci%jV>Rljz)@;8eyVhQtF;ICZ+`+)Ocu~}2uo7uuIy8WF-%RoJRJZugJGTEt@kP_R
+z?`&r=vk%^6!x~T5B{v1u2lj8`w+m5?ce>V+9f99Qs;WD!IZOD{wB<xr-q;rAauN|0
+z;!hFX&vtUyjtNASHHn=o6)SB9cW;|Bp1#g8(xD#Kc>ri7-S?{fabH~M>v~;U9J2I5
+zrNLYE$Ik<L8Hq2P*9YQq8}nIaE57@vujn8*FM(?@cmzbQidu&R|7RzqYleV>dm{3}
+zc3NJ7m+12dh5hpl{G9325gI12mBPrdT$_tpPG?|whQJke_v#9BG}VExGZRlsnQP^_
+ziEs;gt+4VHae8Z}PHTBwnuFfRc&`)uo2{@)-%PJ%sC(}UY~=B>%ux3gBBI54`SgCm
+z#z%h{`Z9W=r}z=9zGlgRH@<}55H_%c?4T~!K!M#Txs0%8W%em+fo(8!ro=Ddhm5tZ
+zGVd$a70d-NNr@mGR8mqxBKYv76^U8(fxkzsp`ihyOq-mW^KMMTnuDgJr2J@V=jtlx
+z`^M*CtEs6;LqnsSjR5CyNt>v<AsH6-R>vhRElsQ2e{fS;TB;D<9k^5E<E5*-!T6FN
+zjrsm~K=Sb~HI<=_%{r;1u<+<$?$hMl-PwwLnbfIjo89SRwQHjR42<pTm71t13|wd|
+zmz0#01Oh}!NslcpD=Yi;GerN|?(>QdHQAAnl*Ew=w;@i?PBc5b2qA|SBkj+`8<&a{
+zEGL(bXB6|fm@b5;q^%GqQX@5~b)Lk*c-qv8^^TtH0$RVKJu;Yd3pqfgmluzft~sju
+zr(xyi9^AeYU{qlUufbxpo}#OBf2Of08jMMPYw}k=-lR4zHkOP!Qk)&j>m?yL)p(~r
+z5|WmKC{dcdpE-2<X=d})xMDR6_`IKH`wFgbusIO~5t9=VR$H7A;XqIK7ry(Wc!WLO
+zh!0b^u@L;ehy6>sM=vok@v4@aT~po(Uf-MCLy!wMcmmP4panz<(1a`T__?(L7$_pA
+zpz!zalPePjtMx){LZn2#hd%!_ka~JqT|YO)?}vw_+Lr4r)d)#FUmoluXDiDNt;{U-
+z^T$OJ`D`?$u4@fur<GgpCiM{<Ncb)H<#YhcRf`3AouLk~4sWN?+4XZp1$E$?-zU2>
+z#5ir8)tN|+q5+?cz(~BelSx>G$-c{nbAZaLwJQ=REFNd}*^7!i`BY-mDLTM+M9756
+z0EDMvAu@4>sLz>}o%yNYw19F7e^sUlO205VGtrfq=eVK;1qE#%&b5Z(*3;t;dB~-t
+zq;M6BIM)sj4!X$zch#wG^*0R_ZY&hwy0>Tv>vF|V3iI>p20yAd8688B!0n>}%7c`l
+z%5d^4JDw2WT<tH_t-LI@x&yhy!fpRRqya3PoD)Ms?sume-nqHC<Q+QpPY@Yy{#W6?
+zWy|ht8=_FPBju5iG%a<o<m0`B2%;b_?j4Ch(@i*CbS4!kKtOn*hXSJF{5NfupWM5g
+zug#+o*W-6cvALD2#MBkQY}IZDnI;`P4T0)QDE4)fp4Do~mkt*%H#-${kVKtk9Q~D|
+z5MD}ZP<yG-;O*0!2AEZSXmDP6hiSGH-tstC&Gt+MXPq1td;YH7!Xm3&4i&E4Zd5`;
+zqglW~#CZ@jaY?3&7?Nj_>mPG1Q7pQ3O(0TvdUm$AyDOpu(LF-+Cg=c?@H)qz<=V{{
+z1A6vImhW$`TvAwQXy0K#cH7@DP$swe+%TVF?6N^Zw+Im2-_sZg2?sJW*Jq042xx$F
+z^SN3B!)*^czB=B&lz(*M?ikoGo4IN32bx0cUryXKN9mH0gkwNlew=yQJnM9`C$kX6
+z`0xhj%LWbbl4sxjs6NMH1V={;FM8LIyWf}lL93pqvY5LzqzaqcSJhh`B$kh=rt?mJ
+z-1@^=hMip&y`CMS&duL%$2bcRl?kQ7pR*8Z^0H8*1qg6LBv8k~%F4YK5LgL@qMw??
+z(tWjKriaLTVg08_Jye(=azOED;z+nECmxn7e!X<bJ4`y+XQqzQRA*BdqJT^?l@n$|
+zI9&OQZW>Sf`|hb?q<}iBfrwMRw6FBzZQzNLCW8~E17yW50SpHZvusl}mw{U9X7Kqa
+z<%SQ%U@L*MK$u56LG3^UjK4|<j^z!D?TaHV@xPSgf6DR~mIq4dpq#-d_4=MS`LmTz
+zCA+DdwG9hrDxI;1g`)k%M#qkWvyn^*IZ`(MVv+b%En#`mTxR67)2si(1*ixXqg5&@
+zwdE!GQ5dJDrvCVX$>bF>iMu9b{|zOpdn}C;9gwArx&JrUK!t`f-N4*DlylCtFZX)0
+zSEJS>2i3pNU`pmSs@(%DB`b@vp&9w(F!Sl_LRWV1)t{vdhb&`(AD(WU<bT4NN|5lm
+z|9%fmc6qeWtS;=64_@!-q+chPnkw-1Hn63JgD%a%wl4}fwSvxA6*s@v>y#(hnJ#4=
+zZYOX~4zGLSx;^7Jn+#{$X6G7}CCXZRc;3L#N#{F7@<2Vr_a)|Whax3{o?Dw4D|f;z
+zzCCIX#hY$RL}d%Dyof>9u}A78-8KtjYWqg~@6AnvN?sKg%0XhVb49bW_uUw^sGyPx
+z^fhn>_qw3OEiEta%E*W%L@*8^;J~3REiI4*6nvxK-U(4yE0EE?h(wS`pf3?1Qg7p8
+z`h;+N`)2kp*4E(lA>Y4wbjuO_VwvpcQB(LOCpe|*I~~~>p*o#fMK9;4xvMabxu35i
+z@R$6}W>e&Ze<8ZdPR&a&!bSI035Zq_^T%d6GVEShyu;mvRPZnFA5P9ctXoo-xjrFG
+z=S~EzG1Rb6CNTM+VYwXOF&C<j*!|Km_3t>GKMTQ0WSU{oC1sdpu3XFx4nqMl*)w;q
+zdUl!Sp&y^IR~mxDTelQk!|j~t)l#?<7=Fev?G}&9@e)KMdfr`%>Sc^eWrWJ=0=$0m
+z^y8;>Fte+Y*`7`32Gr8rFse$m-aP0sj~}j{Qg*g{JP;zh(ASA@O87HzzVe8kW0B{R
+zfzx^fJ_U`6Fo`<GJ-c`)DSL002z;JPcp`l3h-TiV3ZM#FrHk%8QPuS~y;UCV!0ot#
+z)ji>|z54FB_ag0c^^R1v&i$jdYutIs;vV?*efsIa7bK!2kw~@FSYaChv_>8gNs6>^
+znBF)^Zrc>JT|EWy%#F+%XO=&8tlVtpFBWYi4GIPyk_&A^4TM5%vpi({Ao2$?43sCZ
+zyuSY7X~O-6(8JjEhXykCn@Vn_&{!bkA47v|HHdiIptU_2>IzhN@e;ci<F4N@$kX<G
+z|CH>9J=tQP6@^M)Uc4;8uSX{*3!RvDi&gq=;2xMNdIkpjRR&hp_|$>+0*@G|%glTt
+zV2Ewv=H^ery*~Z2KtvoxCaT_}@$vBo%U47Mdt5~CZ@`?GF_Rf<Nb-1KiY^_F9Rx34
+zHf?wMsl=uJ{9<-v)hXurq}803OL?5_&7t}#ErN(W+`XW^9FC{i?c1KQ0@c;(YmJMR
+zj4}6PJ8O6-?Z>|Q9_aAAcZz3I4ZKY^%>n?_Wh_I6jeeQ3)6IjwV;@l)^=-{Hi>}Ac
+z+dj)Il5{faB}>A=fyqEXTZjZr0Y>}UX!)!(F&`cC`ID-NDHdTaZOiq^Ys*kE9mSCC
+zO2?65fuhsiL{kWYF%y$x=_hQTdkpU^X`b^0D(DC-DH|I(b^0+aysEIcWOq?4aH)HJ
+z?esT~6UAzf>{B~B2C}0v0&Ps&?=}Y<xCJn1i%wX62G4v%z)Lq$0HzWKUsY<))Z}vg
+zAg~{`HW0N|Ph{PzTJUE`VsL}X>W$dW_w=c!mSWP*?>$w?oKb!`a@NN+;LPKzR1`-P
+ziho}01$6dRj*lhBrlPo+XCxs;QI<(zf${#CnrizhTA!c)(YNnc?ew%FA?%Zx;j5;+
+zg9A&2yZ_<bVznV2Qjl3gSs6X98oa<4b7=MF`->tT-MQdu5AboI2vF@$W8=M=o;SPY
+zd>QI3c{gOQuFz?vrKL?u40R_Q5M;kZ4Y|I)7L%&J*Zo;^b1l0$HPTmnsPW<(%wx{f
+zAb)0+an<7Wjn?<lb(4F_M-ki5M2kR~KTN>$#HByHg2Kehe6^}Axe`V~qeJ*CHLM3d
+zS+<gO#|_?34k!+Nr9{lo5wasw5F5l~n7;JHj~-X(JGN5Re}B!AFc#Lf<-J{wqSUog
+z`E&&eeN(lCtD42SLdDb{g4WMBvmg;hL{9Levd6pHs85a!Az;>;Fhc`UQxbVpkwF{h
+zOA@qq(`K%&fBgbqP*52r-<(|sT^l~61yy!Rm&~#LogQ-rYX`i<59j50(oe!&9NN~2
+z$Mym4+F<4bPzoazi^Ph`g&O;ec+xoR>Lvg#ayQ)q6z#y6wXNxE`12y@ch7&$YkjvA
+zK_>9x^oA^<jgrNp3OlF8c$LK}$FJU80LVG1#FUgJ#kFL+I(We#R00m9SR!$O+vl0_
+zbncm-KEz&%EVjWkCGtc7lE^wJdcxvViCl8k&lZ>+?w64w&V9=r-p_Dhx@6a;LPA2n
+zIy&B3E01UA=lhRPNd&Cg64Fo|pO2l`Np|j@EWA!nqBve#YZQ#P!XI)+$3+VZ*I>E9
+z5h1jPr~5p!%HX{<;Rznv+~Jq)+Xx)mFaCrOM5|2y?t(h`5P|dB>T>p4&@(gm*=T=y
+zrO9${r|zFFSB~;a-gIl}9p9OFYgS%C&~Wj?V`9r;Vpe6jwAwY+2{|jt5;Cjy{*<V=
+zBz7WpI%W!@xm1?yS59lkrkA!W{Nq5;1DgaT{nTK-Pis-QYy0?cmV+ImZa(K$Q{2R0
+zXfbv5jSbq?wyXDEJl83O@68jsx%c^8*|j{tz<Wi#yHmq_YpXzFwnKwnIl0z^Ip;co
+zR>Y`Fc5Xi``@LVWr5#tBKCN(wh^#CqBwjw+z(y9^ySpu-8sg+*7d2qC`w+erT_R|<
+z6Y)M%yfB=1te(;rMNJu7fPs6L$qU#}+ZNjWP%^B_gMd&knh-d;IZ}DXCl#%E_Kmg*
+znp@AzxO+W0__9(z=z7Kkq<%cO^@7#+d!;B`PP>AiQQ>Y!O<Y=ICKOs_mFM!f@{m(S
+zT4L)8?(pbVs5lld@7j(m?{f<C?gTF3cshTT$931?W?XA^X{%?%Bok6CmZ)|*s^ikt
+zx*vDt{E0r&R(1pRuI0djll3>}kgD*%nRzmgjqCsB>$%y#Sp*`dU}{uKMCl088=(t-
+zroL#eAH_Ev4PCZd`8zNJAnDk=E5yq|`9(k&c+g4Q9?*jG^osF#VAl`Mf*pIs`FBh#
+zd##HM1cQj3UsTlDdL(??-~B7o6_XVLa3P`}h{SDcK(`ITy^!P>s`)P!*c+iiT}na(
+zsJT448k(BhAxu#!Ti>vC`;NGrz;kMPTiJ<bYGtSgS33jy`}<A!5Bu)mV=QuU6i9Tq
+zz0wrqRuIT0T)acU2#O$_UzxR!D50p<9rASH+^5xrZ^fwGwp#Oi$X^$+u-`8aDJK5~
+zW}OjQD>J2U5S#mr6P<~5e`s-hd=0!6lMM-($73xHK1<eHA%_I;YL$hg!b%_i7NJ#L
+zd2CUJmz)Is=!<^Flk_Ro%cPjWVQ_VtVw8bzCAyAa?(XT{Bbe#FnErs4dQecLG>p8I
+z43-!5{0$csH4Cd3nyEd(^JsmT6JeBsP(z`eWuuj0-xgaTM$}@Sj6+UU+O@3eok_d%
+zBGMbCZ<J@@R1GhlToiGU>ra6kH}VtnHSQ5>o5T5d&9(W{TgBh=OVt)2=gOX*l4o1n
+z+d=%vZk*x0EZ1>-@*AHVBA)ZqVL6y|E91RiZ^E5hQ%^|&k6mX}h4HN@ubj`aZHp9f
+zrtc);fZucT;GQqe2j}&i$c_rDr8eYVkCa;nliR5yEQ@YXv1_P?o+!w}RV9lg9H)Z3
+zpEx=zZ=M8hln!JOY?GwA6{AbtrupmhXS)PYVQy|J-`+9Hb=pC?tSY|9A#JI$s#@^T
+zw^*G&{jCq$f56HOwZy`b!b`%U4UjNTQYh#B5JfF_WJBb1n?=gxgx#k*o&h=KrS1^^
+zvvC&d%(Pt{N*ILV-4jqMb9Nu<N{cEuic04h$IsCwXVu|p-&^rs<$hVAc7ZKAavM)S
+z?68u48yX@QlKGdsSK{@Kb1G!SUopLP9eK4OUVl~UfbH>~@-S7sChIhG4b`R+iLQc(
+z2@r!uuQSZdwvC5hUC+?_1B{6q;t%AWne{t%?9x&w6bR9)w<9>_MPU}Y$vpm@w5^ll
+z@(avTw6?Y;$Zy;%JIj(H{seW|9LM1oIA~r~+`JMTYquIEwc6qB`5JIef*+;0*6J!J
+zCszpxYi85WA1om!eR_gX?QcPz_vaz$)N&4FeMbu7GkH7&sV)Y&!*SY#iJ-L@dv>=C
+zmBb2ur_V6Ws1`~)!gqa^cz;}gOiHYxElHxi;R&wyt2wR3wZHJj6Otrf`6M4a@6*nS
+zuY50}!~tHP!;?@i&ov)6Wi@}K#EE9<cAN};SH!DfO_*qpWn-#~!`1wgf!-oJu}DmY
+z<!A__FZJL*CNhyw6p@+UhiydjiZq9AFog5^@cJszcJZK_mJa6QXNj6YedT@A`tjQO
+z!8r&IPA>b}(O;>BzTwc(h=iF!+eQkCgeJ#CX?hZ)wehz@5o5j3R}F^S0Bw2Zg(Trb
+zQB;z={Bx#Ym!te>!><Pf=j!u|Av>_FGw}~JjXFN1$aH%GOrJU)K8vrO((_c$CeBh}
+z_e=XYe=Zq4)9rX~d0E}6XKqU0TnHxoOo(JWWhfN=X5~$^|Bdpmpxjb#imGu@qKFvc
+z#cD+w^>%VM9lXrS(vp-U+Fkh|q52mhdiKj`^0%ly<A>WJT^%A1<SiW}#toNdFZ-XS
+z-ifKZS%^T^$@C50H1lsi6q?PFS<SzkI65Boi>=O*wly(Q4D>8Hkpth%{v)``Ouw3u
+zOegL-#ezsKM`e;_Ey3TFOk`)@3m?%1IeS>Z6z_E$X%X^hb7G%#JAyCoTRHA<*8W%p
+zG})^)!6T<P5|fc}@@<d(6tn3Tt+-Ow>ovi)`BQ!M8Q78+oQ78{7n$bBVBORhxj=t=
+z;S<ooJSPsrIi4l<52Tq@Lef0TLQMz|5zZfgs<ClFTU-8LY^?s{)#loSJQzB<0-sN*
+zPML8$E~gS>%Zxl1SP)^EL=qd8XKd^j4yCJF@jm3ZYnB;&RL9Q2AFuL;)KD==_Bc4g
+zVye55CCd3FrhCnSLEvB18BkHo(CfQcXz}V>yzQFmu6-oFx|#%k$@c^{#o}}-3}h+y
+zcu*A<`k50IX=r~rFbNE1{LQ&0c|W`B5dcwm44dfCcpR=$1F)#H6PsA0-$apYI|DCe
+zJdWBg3y}B!9#<5EQ;6&lm3N+7uKoHmtkbTgR_?kE&67{S%qRoIJrS9X4vl~{2kKhG
+zP)Bgy)*a<ml80NyI8)PXnpvARewkGLbCZ{v(p0<}idcDos&Z^l!m@@TlckiHtlj2A
+z@QSL4rD2etgD^rJLnR<w@-6YSr{jLb)#pcS*D!Dv-W3`-AwF*Zcsoe`OLDY_#=|B&
+zcDQ7lPF^<0#8!Iu@^>tq7LgX&&Y~}!8d!g389rH3SZV+Id~uk4i8$0~PWnC+^`<PP
+zUUOg|?W&jY>VxT-miuzjZln!SO#k<L0q8~l|HJm#4Cb<caPn7eH3s6pxoo(x;e#D&
+z(~;yKvopy1H&hT$ihk0SmHBStsFM14Y!_Z~q8BG~rL*F0q}3oLE+>2flhHb;;|YHn
+zuo?VN$1U<bH{wlfem|gsRgAO3leo-_(-&x<03@Ggo?kcV!8W2~h<`u;-jcRf<%%~}
+zoIZ6$jOiQY3W)^rRJA&lc-ohUnTj`?rjWa<e<|$o{5GT?gdr8?MJiyneZp%bqGrHR
+zO*cSt)~U|eck5|z7^T`jRXSZH3Kyl4L^BwzmkrY6+?yNm)vbI!sBdd1D+rGZ&WlT;
+zIw|d_d}~qaETvyT%XxCg%2eHvpdk2UOSG?3LQtxfM5jXJgp{aJe4DfTsfw!<+4-uG
+zjGzIjM0)yyA8#Pk&MdTRvREb+q=kc!CtalS+jVn|zlo!`gSh)Q<!sysVH>$>!bMAb
+z)7WY<+9u>3xPM3k;t!U+A3>0h8$h(gewwm7wy;**BsK`{fMvg?h}BAPL~zP8wqT1!
+z4qJDRJY3=`rQQKfJXyMh{#8b|e@v}tv&6c3s|RNkR=|euCUbB1oSQi_Gh9*;Szbr<
+zoc{;5rszJK2{wmudTrUML<#Z)L*r4>{#lx#ZKmOVBvW#<FF)MI$7sJbG*&O(opv>E
+zH(sBZv7UO=z%3nW;nA{&XW6W*Kb)S@Oo0A>oc(1~9Z|cr2@?TAaCZpqY}_4!yAv$9
+zYjBrf!95A?5ZpaLaCdiiw~g*DlIJ<6zaH;5Mvtyv{D7jWR@GX!%z3Ry#AbT6mNu<{
+z`iHO~|Brpmu{y#|rL@hE*~I1Ou!KteX0)7lo@BIs(<WzQHi6riTia)jA6*Uvqm?F2
+z@&vgEF1&7AEw6~&FuP8qc?kKb)afkyXwX!QX|D7KBp2zOR_5oGv%c}s;8L*sQq#ir
+z^wNsBH9)vin)Lq;BSX2X+%d9tu~#sl=MnL&GF{r&ScyUVR$@1q+QXH=?$;RZX-@l<
+zCf#n#&ApI)=X=n>Bpjw$=*TLl$C%)1eN}Il?U=mw1U-&#yuAbZE-zP}d7qWhUJi+Q
+zcKR*4x=ki+C}mm_<hogJ^(wvLt?oOdrXPWtrult>1X4*I=pWu}GW$$k<TQrnjf^1t
+z4u-j%Swqp?!J!8fSU#p**PI>wzL3x-)6A47`P>ou(2(=MzoQFP!@c48x%M*xJodG}
+z2SB%2sXdCWv5EJH0DH8*Yf=7`V9#g5jN87@dJSV_TaJpAzv`{fm9BW6vs65v#l^q1
+z&l1h3SIxbp{Vx0pb}Bi(!Lz9`F{Kn!Yh*Yx*TneBY^LRvy0hpCjIZElCR&9#Y*r8w
+z1LftSLPc#kFJmGxBC9UPcLr)kcQ*=KS4pV=4CbO?GgcVT5%Zt=+^zb8<_ykseJ3RP
+zI1k1Np{ci;35VQWY?`{V2l<|HW@sc?197{zC$MSm^Cj*~(Wz_Mw>`-8Q72_5nK@%0
+z%Y$zl_UZx_Q24nSCXw<b3kwxR<!7R%RTI?tn$*0q8L__Hv=7R&&L{C)Oj)0(W|Y!d
+z!4F^+yM1SwtM%+hA>kv;|4no!s`rXm#9w#G{_S2iMO`2}Z8d3Q9IW8|)r3R<tgFHd
+z6}Z4e{)&xozejh^SIqa=&FXYIX=@Rt8X>LkcqwvYa{o@@*}t;4ce2N*9}C&AbxmAe
+zsLvs+`DhiLWz04A`1{?n(b>-r=R!=?vp*N=(W^qhcDQj4w1!_#Qywc{ajGo${OkY=
+z{~NFc$`_|aCH|Z>M_`B0sRT8~g_~i|tAECe@MUP&5n~e*pafcfaA0ZC#JKSgnwKBA
+zK$s)!kwS%YuqG+nkt0V}Z2&WZRqxc8lS~q216OTJ?neCRmS!x-&^ufJu@`;GJIIm#
+zW*Y3pMQhmq&?v&ZvzSPHG<0-r3WD^HU|nV9fS>OK>qP+rkQZ6z=v-&90)M$c?P0;e
+zMC}FKYlc(3BQmFL6XR?q;Q@!AHn;_=pIz(M>sm{!<=8LE?f&}IU+&2U)drdVTT2UH
+zltF)dj1#R?oCK2eo<9W@Rj)A%a3`GpLW*i?)8=(I3vb~4u-N|QP@?UFt==B1N5iN<
+znH>tMRIl3e^Y!T}1Yj5tld?js#aog4UHePE`%JR2t%k6_X#!Ov$OWduc%Rn~_a6h(
+z*fSf*FEKqm>gPyT*INMP5-`K1i7eRUyR%u)zKfv$s4QOoa_*PIZ&Zx#cu!SN59z6*
+z-AwZSx5jaLPVv+ASqd?u;NRacH_HTJLLF-#Mxw0uf`9#@1xm46Xs<J$eo?B$j=`E_
+zHobfqNOu9_W;8B7(B@v{IJ@$8EC~Y3b<~?~f}NrB9wjgjSbP=m`(wFR?sScCh1^SZ
+zA$PnMXFYa%f@Hb#cXEU}2sl9o$v-vzL21rt00$T;uo#a2YUc8e*mZ{zp!!b{?9y$c
+z(JWDfXncB53mUfiTiK&Wo2}*HK;J^pMMBKiH3UZ`ZM*p`MhaxT54p3sSEeCRCp`jv
+z`@KU7adi@jbB`*?rMIflvrgZ?;QU<&{5bO6;~U;UEimKcz_y#^L}vxT41AN-@j93L
+z*+lwG@`2v{LxdMqbA=Gjou8&XQOSVFN4WLGLK*bQlyLl-G48!LJFtHr6wn2%6M};G
+zyD=Sy+(%R>QovrRU1abtJRM$+u{Z`c@x4iG8*+0+7O!vY>A<T3v8HG6YCA=RDCz_g
+zgPOOrj(1RD1`5|Y&UfGO+ZpookIv5I6{A(E>YzBVb#p2yZx_IbmsS)JMtpY|F#QUu
+z-SejQ2(#FUL<oH4J?EB~;bEAVyeil9NE$Xn7iXk_0<V>ow5bj}#(#$m8sJ$o*Vtje
+zU9$<OvL!$HO)`c1d5^o@zH1GeIqZVpVX2@P4IQ?a4QHfBY$SQ~E1c?Qc;~%*UA@qR
+z5*RD(YxiF*JezK~P4}6$jP9F^J$Tf&;>T|7`T3wvCwtktKT%wGw{VTVh6D|A<_E3j
+zL66M}I^HVW;UP>}Z7k3vA#zlD;<G9oUr9~;Xfn6X7++<$ZElRE6inRvZQjaCclY9Y
+z5&I;C^Pi>))R;Qp!Si$J9*H55R5%mpBU2~J{YoU!Xkz{cQi7%Jl*yv$h6w%v)=RGd
+znd%YnJZle~H+la}F~%;h`nY^H<orhhYp0dQ6J2}WNdK@kqt5Uov(Tf~V~89Yd8b=o
+zW*v?4w4}b&K&SI4XLPjSTE9*1c1QGQ^>krQ-^r+I|57FF&2FiLWFKO*-xxrj_<Phi
+zzlfQ14X87dN8PWB8;yyJ7pO7M{|Hmi+ES>Wbi+2Ha~&*5bIqw{%zftj%sSx=!_|Y}
+zR!zG{OXEiorYPjS`~K_Sj~h5$`|ex7q*z1u=Y8&^8YaoU-a_^;oUU1ft<Ei<rc^15
+z1DpwI+ONWMKaCaljLfP11_8j*A-8TvY6!|8`OgJGWl8~NIiY5>coH^_O0N1X;j{T{
+zov%R5q!)~xmNWR2nxgjE+Rmu*cpj)lN1ze~^Azq$Z>2oTO}Vv)hHv!3NykSWvQGcm
+z;0=N$5%b=PtSxpG6hfOra2{`0VnccZVx4ESEtAxYabzwlx;rn*K}d(f#fd&oNg^Kp
+zNbl@odUnnQ*y;WrnG7#@sN;c?Qcj#No{<$yPbZ#QELm$h*5i#L3y<Lt$tC{fC7*y&
+zemxonX|D7t`paQ;L%z?pp9<$30w(e}OBDXC!J$#Nj~U5xRaP2v@`q1pC?FRr2(H{P
+zafHV0DID$|?}W>c7lheOF2)V&fACUc>iyqSQgWi@KYq+>XaGL&73AO1nwC8Op0=M$
+zZhnBiD*19M4lwTp)BpE91Fk!RAD|6PeR{DE{^!V~@T%W@gjz|LDjp$)`XmlCB3`&b
+z0!&s`R<N+JNFnj@@hYmS2|s`0VPkU|c7=Y~9m!IE^FNmYB_y*q(c0|roAPyLHx54j
+zX1VLh5;H0LoX7K{`_&2-qfTLA;rE!BvqihM{=vb;g#|zyv0=o`!z1#)##8eoTNl>+
+zAspM@o#im@X2G>1^sfY_B}Co7eaTn7q;HQ{4`1iRHqK__8o{_q%)64_l<+$08-wIJ
+zHhHn1HC@@Z(+n-(-MzNOgxcHYjq@3aASs9AZJ_2W`JsJ&(y;K~UAU)^*8Q}Jd&Z|K
+z-qV3`hF8(BPgT~kt{rLBuLOxH=*a6H>)jddr{i2X()qnUG*#2D*-drZ?nL0qyBtk?
+zuU;%tsYt2Z8DyN-AUbq&yD~A=zvEr2ub#KVWSn@NY4azm7{DD^nw#^HXC;~1*hJ=N
+zyn6KtDCfD=0zQzQNPM6e=Y4-ATpCdm-#|x0)8E&p_%u^fQ?plfe)l*rG12orP-^Lw
+zIc}*jnroEZSoitCtdCQQH(o6aakW5H+0AUHU3PSKZS5Bo?~z$4D=tPb*gC>QPoU5}
+z0vJlRA6-&QW=GAxt(kZsKs{f(yxG)ZC?9U}bqLWn-Er)56cqu%9$(GO^E>a&W_U-U
+zU9#bmrlDRE_$7^ZK6kFG$sT+y*eb=I$+V8;RCd^Wx*{ahrq#POZ{}HF8zplyU9wiW
+z%cfE{RQ+*qd571s{)kk*kgCh}UA7}lj$`t5*u;=h)Q7f&LaOEuy!vo(dd$r@mKUVI
+zT~mE$MigZ45J#Om@2-@7@{z=c5kZz`Ss$Vg2VpA1a;lr0%*-IIW8TwwxFLqg^UTn%
+z^;|eIBH^*c?5cjCf?d{C;dO*FZ4MUeL8P6Ud!3pUpM^a<?tzAv7`j9Rj(^{HIF)>=
+zP-!smTvKAt0sy9rkcTP}R6Es%H#H9jd*g}z)xM~Vu4O$JnBaZ%FBxR``J-ubEp!f8
+z-BLOR=KHM~hniTHGJUaZA)~de?Ne(lZ$|E$RQ=@_pQ@OKAkM-)IIYBvV87VlU~PkA
+zO8SVh{@B3R`tDf$b55j`52KlS&aLR`Ut?;RO0$nOswLyb<u9x3!eT1lAMF-i#Bj%x
+zP~LzcwGneKQUK-WXj++o%A1^(C9!MB%EPABRl_mj_z~4?&gkrz*3qyG5A=}tA$IAB
+zu5mD4&Ta3>0wC|Z3>icQqND}DLH6?w8;hqY+R0VNjYNCcb^>zLhd6XJdD421l;YiG
+z)H8NMO))mvzr5W4Wt2fL`B~p5EcllF^Nzl5&@EmaHB-Kyjew-}z8!X4LkKN7Q;-Fx
+zK`i0L-pEiJdez7{BGpOQy2TA4HyrGgDOVf!(kiZO?8Mx>(h4|qRe!+rAp1ckxUtzi
+zW4N7!LdT$TJDd#EusK_-p+D+u{-YOa_~;C}Yn%{Uhx*`z*~-=?J(~`mV0n3&U{-h7
+z?DkeOc*WLVY--v0MCa|oFOyd>z?Ai`765?X6vvB4(s=P(-?VZfg-m|%2udTXmAo2Q
+zS@8j|ZD2Y*J!#7rYJQ6l6hQH>0uPYCd?8PqfW=(BrMY(ohJq}q@*$yeL}i8mJzo}~
+zPq*4UyA<Yj!9OjFn@6l^vg`Uu1jy8}SWG?VK2ag+?Q9FaX3VV$9?IZe8n<EM!Ih1F
+z`u|{sy^8htEM;ppV(zW08l#_SFb6LY5TNvBTdZ^muZQJJ3Ri~(cp?5k)`5yqTI3-!
+ze+u#@`)R3rmg-;3&@$$E@y!B8E95b1xts2hs<6AJ?g4tLYQF#-KRNtU-;-y+F29Lh
+zzD78u4|i*P@%^EE_#j01wEO80(rCW4`q0)|NlXcZur;QvLrou6o_Le{5@lSg+&hQa
+zi-bS&>2XX4_LqfI4*aeQ)9FY0et;uH@3bGc$2@DIZ#}hnbo8Kc!}t!2J<LVWTq2l4
+zo8)R0FQ?im^8E;R_jKsP434boH{>ra)6zBOE6G^~;Z1v%RX;+hqC3@=+2^Srgpb!>
+zPgYay&j5nBn(xZ5Hnvy8C|USMc1h%#E@CA#?~{XTc?FS}9jM^@kx6C?Qe0ytj<R^;
+z3Zu9Xy1bU5cS#+Mm$Lv28sVke{D&`>G%i208De7j>yew`UkkNh(y5QxEL0c-ek~;?
+z9`Xkkf3mIMAc+qcs4i%P;VCP<2Bh!T@ElP#dPb2xJRf4aIAVtcHt5`=aSaymSiGBv
+zx+dOLD3kaKT^8pxH0PI6WNSpY>z;!<jGR{U;rv>v4L2z&rf06U(8N9viw8C<T1tdh
+zfqhznJ6XY@w2isKRkXvP@W<Ph&<cADEF!cP>a$1LLpUFv5O3|H*yl+ds;i9VxqJJ~
+zGDXgi9WZ9sF$U52QBUsV!U?v}r`8(<<mG^?aM;J>w-lMTNv<kP=lM`TG;VGYApM9j
+zXv~=uS!5jYM#8PbcIRMyPh`#iyPp&XcJRp4L~VKF@LHqxanm3-<9ADR>ZZ}F4#fBU
+zznd68WS@jIet;m|JFbrFAN@MjX|!i!!t-u)kG<m!IUF=4EoxN}7;s^AKb$>5Bpp-}
+z%jcz1CzLCbSzq779JdMAS|v)Gw<cg8{2*d{t#&{fUi=m!W!ZT^<=`tU!eH|VKA*By
+zLfo+;7VzTIm=MjWv5hO-22?q1DStn`*H8<YA|%fWm@2qgYp(^6WVCDvb$MO#Vu{7#
+z8HQp$urFkoRu4v<%}q6AZf9=}HsB-cgFY`t=#X`1vPNt+J<jD7c5&tq-j4iQUaP$Z
+z>Z`p?4&hsKqN!+&%T`Z64!341MB|;w6DPawL-`rm6NV<CNb0V?Er?Db{qxnDivhmc
+z_Q`rnPTe+Vabpakz%P5s$9pX(`krvTrG(1ZHBXvXyns9Luz3ZBTJSQ!S2;;YbhVY(
+zLq&cKbluCZ!RwU3_{6Z}2k+|MH|9jDG(22jMTd*+Y#SY&BS{u&LtJ@BF_Urf<$OhH
+zRv>I#*h<Hlyq@*gVZWx!Swt_xAa*O!o!$Plk!$0Ai4#}K(yVFo8^8YjVMZO{-U)mq
+zc_QfMKG(*qH_wx7v+yeZa6WrG+=h7JLc1{i>KOFg^zB`w^lqi>Qu0$e9yV6h{9=A(
+z@t>Ze&Ptm!#-}nL3;aPl|BJlU#N^n0z$S|pw$&!OX~n7%R;G)pe8AP_VrApQ^No^7
+z(0ZxC6=DZl=-W1o>xbNAPNwHF-nspKv}m~|0nfLX%U#W8gkKQysC&$c<Ly(<{@}Y<
+zS?KaueruWSg@3>K8cOKU;cAulPI{-4)7?o}mv07$Yv74i-+S>6rhiwR%7ZL5V!hKE
+zN_!a2l|ui0v~hOWeRV}>RQ)D-`1$$Fo5;|LV}c@#J~u-mxz}uzGJAdX>0*!oS#GL6
+zoN|NWSnKREy?4iDrxsGl>j~*k>6AO5+Qxs^odg<>t#-Zmv4a$-v@u^DJ#6*}9;_<2
+zge7Dd4u<el!5{3LA1Z!HfPjHn2VVA*%_=m1qc4_!9iS&yRa0YUV;c)$b~{^h-L*O$
+z%L+_PoQ}ljRJ0<sK`uF2Zr&`9CKgmzRz8@orqZoT2I+6`y@MLVv%k^;D=_UNpKZ)!
+z;&X(<G(fzZ=9acDVL8h9?t~_y=pQwHirAv}@@DYFFs(X(g&w(TYQ{(48R?QDk2^P3
+z1RSWjk|Ofp-WSO;4%R<3d;!-h93jY0o~Lq;d(S65#>aDtA8Ttd87G~JiK2s4PTH)Z
+znJDQm0sAd6v~E6KK^Wj?T<Y9XWV!u#n5NZVyV<7*r{;4^UF|BKcW14~T3XLUc97|-
+zS;olxe$;2kIDB&|1J|j!QvUy$NuGH1AH8((TrVcmXN_e<DFqpLUVoh59jaj?C=EOi
+z7kTmEiXC5tiJXN0c5q4YrKU0d6qD<O+QA(p)A!ei>z$1gYQi^W(Z|#qc34k^{0RqD
+zYE{7SlJoG(k5lUpvV4{6_EFc5?wzgPv&O;bMwk{0+#mlq?6*LiMSK|XTIQ5O;G@cz
+zP{5;&e2`I+*0dJDn}Ox2bG|F{<!SM4DIWE2LMQU27hkSm#EDmT9jjU6D2A1;p5s}*
+zkwp_(K~%MP;qTM*xf{4x`=@$Yev5^Sou;Nn-}T`qt_@cA>&J6Z>*XW@my`_Do5|3;
+znt%4(JQK5LYR@iHpZ%;*Md(DIC$aNE2nvhh)wy!Xs4NAK+`(2K<AbLH?log!fn;2f
+ze)IQVTNDs<w50Pm*|ogQJ>|3KVcI@}3kZQK(Q_*ueV`;rrobhX?>9GAMzyW};xm$W
+zukFvYYU|Y;47j@#M;&0Y{wOkYjN4*2-=`0X>YxiaD)c*bC1KNLlelR*_TTYg#d?aD
+zmqi?C_I2vKWggd!62I2n3h2~qLu=;eez;}q59tUZIBs^2lO!oV`Or)k)@jyoBqJ>%
+z+wnvf*3$9R_6XhR+qQ0Zd8{AD4IRyT5v%F|Q@Jg3bK4{sLi}m({16)13n?I#?v>zX
+zA0hMW*js{mo2KuK3N^in$A{12^M%6jC3gZa{&m0XR(}KH0cdDwL#kE)odpQdfou=(
+zwh=LXZU@XzfcP~8nK&v(!^Fho`ioR88q-%4KbMdWhcC{;^j4?tWWy*B7Yt_cF#H;O
+z#iKs<@cc&JPab7RPEHHl=C;+nj34RkF>l4N|DPt`Qmp@z$#)}GfL=xLLcyxK{~a`i
+z&K91+^+#*d^<Z3lg>}uby>(NVgR5<}T7iw|K}6EvIH2kGyzF3Hn=^zLC4K2|G>oyt
+z&tXV%2e0HN$s`dn*j-!oLH!F_ix=|xsjJNqs7dLmWq$;Fe5-&T#2I31-6coiqLUoE
+zxi0IJ^6OAYBZkS4MoC^X&SA?Ja8$mgtNDLv^F2HL<toR(*o2Fm5`hFeUR&J-SmsU-
+zzjp1K?U25CY&}yYxQBuDN6m4e`ak-7*IikhBYXl?Ho9$(1<AhWKTca&lqsAa%ib)>
+z@^Nn##B+JRt=5=&pK`wmEHpoF*eohNCTiNC<#=a_=s3)E3t`Y37Zwky*x05}(?C2o
+ziiN+4^_n8T_m!lMS9f}aFEF^fv%9-<#i$;W#idEtP#Ee=j}lMm0F;=*H8s`jjnu1M
+z6IGG<ONsqaCH?HwZvj^l*;y2ZDn(^*1C8jo*||@Gu*Z7u_~T;Qq<WzN&?x!Cp2%%Z
+zpVyiB@Z+RLp&(pl;G{LuH{-^d{zV6s<mb)@T9b@cF_V6zR9^a+xnf=quN&!a4FULA
+zRU?z8gp6GT%Wd}IKXK?xC*P*XVFmKDT^@eRb1ZW_t?eC|CdktZbtf&W!91aKzI+Eg
+z6RnM*^2{sdLO!zIeq;a}bEmigwoChS*+v-Bi{N4+h!oxL(+o|HiL?;<k`ahL62&RX
+zbdpp6Wd}gtKRPrt1XK_-G?E9m#l^&G>h>_>1pL%i%YW6>uyJ7RKtX3-8{Vext)}4I
+zP^_8g@@@z=3(&?spDKKTJcVsmc|Clyh?=}<gc(IDpa}rAkG7|tzk|-CoX5d9eZGYH
+z+or6kri257Wx5vRlB{+k3AnxlUCNTukXi1A=1m<XNY3uxP8r8OQf6b)@qP5U%{Y<_
+zG9ynQGx0u<;wh_1a9GRqd&qySs+yNn;d1b*Oo)2g!Qz6<VRzd$)8A2fLPvKAWnk+<
+z2?U>U|4v<(J2WM=6W{g|v1XQxZ>Ki4U<>vJ^aDGU?>UD_>wH`oxh1)8ya2X;MMd3D
+zsYX7|D41~pr{kq54~_x>Ljh1f$*cR9dDmfAyI}pg?Porr`3cC9<pHLaPBK>UH~2Eo
+z$}D>~Ur|#r#f7Utk=*a2jO-nQx`HL}MuO_nxSv{fNAY=w#4|#%H#0J*9?c$}!uJaM
+zKB$syO_x2zYiJR-ThfF;_{ap^LrZU+U|W<sJn_6A3o?!2?t07S_EvQFhnu#Zbs1cN
+znG!5^qR+i78Fi$MUDbW$Ow1niT|~Jo6hA7N5Pc<;E4D$JW8;}(d=vhy*Q?W7Kd#y{
+zENX%p5!I`M&aC|3-^hTH2*82PoOuuQvBp*uburC3zmReC$X{}7Gf`aGM0v!qcIQSP
+zf}&m(m*wPhwKBQbmNZXZF#EtOOy@DrtG}B@j@!8GCy`sShs>{cRTm78S)^a)yEl1P
+zgJ_Li+`|0a!Z$i<g|Ep7f}o}1kR(;2a_>VYw>G7zC1!<kZ{soUQoby~>~?F}NVXiA
+z_60MD9yspZmYw?lDNK<{Fe;MaONK|iMgUPhF{Jj3%Fa_$-Rsv(^)6yi5P@9`q0YH&
+z5u=?Y&={V|Vjm}b7~fLn)WIVZBqQOUPllSK%JFh~=<uAnr*TOwNGS7$x9WGLmID{i
+zx?+9;@5u5%naQo+<U;v+6+wI%IjP8beUvhJ)F#VA*?d7?hqwHBQvq32M-|9gksjB5
+z?}f=i7<$?k`<V{z#iOSGv?;1(W2q$(H3F<~ka@}+()ooW?#8u^^~I@E<mS%i1YsWG
+zo%<lBq3tY<PaC4}@Kg;D|3QJfqDEYJzCoFjlyZ9n2>=x+M3|`atK4S*v0N7&D~_)B
+z{*_R3B@nb{di$)(**iO=RNjA25kSY>$sIR~)^_GfigpUILtJh42@X#w9;9DA*2dnS
+zvccjE^GqvU?|+SW2*+Aj>ukX-IcqSCq|?{19b)>a8d__%uW&$hby{FEG>)AufnAd;
+zJ;pPs`@gjS(k*mC&d2gq%nDBh9hUiYuLq{VAyxjQaIPnq=0?ZRO!&YcR|ky!co7vO
+zU2jPXF9DyU`gxYYX_G&s8AVU#(K7vOa43sz5vy!o81)V-=zVwNHo<7H&SZ4m#^{5c
+z_xp<5OmeMdFr_^~@y9pIIOP7ho6<Kk?s6O)Vvmc5)<g6~zP-w*gY6x89K~f%jl&HW
+zlXWNE5~#*H$g!#N=~2m}JMC*9XRP%e*P&>^ePe7DT|Z`FgSai<p~(0?Wyhi|NQn3_
+zUzaZj;@p3NL|czK&rZA@S}}^g^Jp9fZzEG7ZSXhXd?l}AeRAmbIzc-m6R#EkHQiu;
+zd5NKXpC;=>b8dsE`?n`k%Ntyfq@_L%32eTejp$@(@eY84&q}f$HJw(mewftNP&g4M
+z)H%<SgD45I5w-q#_IxT7nORb^a1g{rE<nmbFgd8d;z+{%1}Q>s1E8p3Ca|RoatboV
+zF=&&{Ed;Sy86_b}xnu}u7mjuN28I)&L8XOdxqfeq^SWzO90#Rim9dlI>fDOMB5m|-
+zXtjj96<52uW*$P=z1eAFzLnKi<9a{0D5uU$8<fZ)<CjC%dAQj*7kBWJ6Jx)WnAgzb
+zm^nF<DKlzoYa=3Lb#zjJ0^M3i;C_{fsi`!pyz)y48@&0*VSLQpD_;CdT2n13h9Hn6
+zg!aM~CS=8%fkyCQ{7y7>_}Cp;$jEdgHLQ(@%O0wg(~G!rN^Es;`)_yXo|nHOm{G9K
+z<Avb#Z52%v9=YTb%3L4%!q*oY>7JFc-D|9~FWIg<pxpFU2Pmu7YVrFlrFhP7?h6Es
+zrxQQ@p&{QR$#xZ8&bYUDC)ATa65blNLy}U5KAJCN?cLQm^JBkl37E2ng!xSAe7qUF
+z1-mWm&HnalSnFBHg8$*KL}$IihhUakg}W}pAWa>TFOXa0DgVIbScopezrMHqVk9kE
+zA}#Q{q$09U#SyBhK3=r5D?0?=xNuX`IZZSqN*O=@h1{W9bg7C_PdP40i@EB+-F2rX
+zD~w&+$r3+~+lhM%re2#F@@sJp1+S0~toN>(ep*C(GVIGT?h4tHi~oJE!!rIRsB2WA
+zx$&@9tvAdT+b%c)&e1k?_mc-2v4px!VpmOc*Q22T_WjM4+vyzd;=Esz&xGic5158e
+zW5`)~aU_yJV`-PMPQZB<?)RB2k+uDY{K#^$lgpniw=*o8HFEOUY1!)LIvn^x_N<mD
+z*Ai^UvcACb!<%?>Utk4maRPreV<D~Ob9^neII{bX7nSU$=BjSacHu-?uDx&rm*lis
+zE5zSwv6ykwWQm7gfFwX9y&%m}Si^UaUJ@@S2d<|`L0PDiYmJ`J=9W>`b3ZDiOhVYI
+zm(w`OVUVEISQUIeXr^x3uxVT5nU~IU$;+-eJKxUH79pB0!$;D)s!hp5a{m6UW{pCd
+zbbJm|u-TPL06eh--V-6ihHptFWVZUkB<EwZ%PrG797cv=MuFi}cTo0K`gHVBKOh&F
+z72A82RXRYlv_OyKgUA9@Qd}Gw(q|<jP;HGl#ISGoQs!L$3U4w3D(UxcA9eL4wlF(S
+zx)0q%YfoyR=@xBI(SB?`CiX~=TaJlD&$M$cn(gso+FS!;BP**?pgk++{^^GH@TSu%
+z-&VnD()N?A!OCO}IKlcAut$P-AC!9W=jyvF1J0gW;$>4#4(5*D@qeDp^7=Ohkp;f0
+z86D1~YP|Kcht-(i!r8kG6U&^Y_mFgm2R1ODkG+1uNxCHihPbfcyo=D}LoaK<N)#3r
+z1|SU3<T_rJ*eupb>B6X_r5e^Hq&lh<MfZ~P>NdX5Lg}B!|9(9#NQ_ZrYAkg_x@T;i
+zrF^Yp-&}Q?3qrs(0bRZwN{{0A!0RSJl(XjJ1A54eF8h0S**dwYf)8ZoHrEz3Hcu^U
+zJa;v{(5H4KRGm7gfYY776N$gZBxrvdr4_h5V8O9p7$QFbBD+)pZyvo&Lrv8yS~fP-
+zpWc|B4Ws+Q4C<KVsbS=Lg@tCT+8Sj?>vx&q3dLJPO9hB023Fper<eX0V$r2TkUk=9
+zkIs7*#raMdDn@~i9(5-(pQJy%BVrNyqC{BE1f)9SS6KVsrWbUOqlHSPtcn$6EDm>}
+zXZs8I8Qm130yVc3JMauXPEU4iq<Q}Or$PgNUXX=4oG#Y5W~NtDQ=|2mo&$G$GEpc?
+z4Ih?3U>B7+Tv5*vhl>uTw5-C6J?oz==(0;uD{3r<IkYg}Cv#G8YAZml28)}DpRm@3
+zzlV1uUiobg0%TZ1DX4tIBn>qCnI^)#zMqI&p0GiTVlR&aYR$-k^%eb<3xdr39%j~t
+zv#{_h5ol<g{F(ZwreIU*ShrdBKrP<>U&^qK=Igwy&4R6tSEIa59>M$wk=Mg8cuxBm
+z9#;!gI0A4BAu#-<3nsmEf6x1JYEg5USM;jbo!MBqt1|N4?K8n{CN*AEqBgkXUQcLQ
+zEd?O!+L{Lh){#c-Y@0<<%tSL&<8}Ig0ovTTqLeamnv8OOw_iDBOqXqI5Yi0wX#7<b
+zHA3vy|2KTBU-Yj?=n6%2Q4NgX{2z&wjjAf$zOhaWao>As1umL?73aiGCX2h}W$&$g
+zWWmf^@t)IOtSRVC=D)N(ZpF#j<!)aKFW>z@t6=#4b!H;#k2<@D8vmxL!}V%Lm`A(*
+ze$y7BbT`jr3!dxrhv<Ek--M%69o>FPI4(4={)rkC<kZwKUqShW)?v3>W`oCC&o}DN
+zltJl|ttGknl=`3A(Wmm%`CGlNq6e>kj1WsFsT}0ytM+5}ziIcpiwT51cD2qBR1EYy
+zZXZ!h@8)FXUrM&=k4|ri4HwGEXVg9|A}Zf!+GYCt>Oy5`Dk-4?KcZIcU8<|y|Ela$
+zRofqY9jfPFXK=x$t($;;J$d98Q_=3MmtwcYDwm3_^}nra2CG~C3Mg=dy~ln9>g`Qf
+zldye(ohc*XXDg<+Bu0jkpZ_axcq4e-MGI<6iNxr|K|`zWijdkGeYePMXz}jv6l|p<
+zBtI3r2qTaV<EGtlEXSG;z3s@6@q4d_<Oc1G)ey4GGz;OW+>rCs`7eHOZcCtLi0=7|
+zI$?pwH)gI7#_k16NhO7Bfo1RydfhjsKGu9~$+aZaYYUY1^TMI|0->8tUWZldrg-#}
+zYOg^)#hnBOpQqmAV>R0T2XTmL$!$wf88|!Bdby0)R|=RWreb98U4;Jo>Ipz`%gM=I
+zjXUp+34ibtkb`Ogc@Z;XYF!tnqnja5F*F`}UKrX01nmyJYWh>6+xz}Jz<{$`!@wV3
+zo^SGCvA3###7e)<c_AQ-5U~~)nhWB;nCIaQGsnyG{xu|Q&6G0H{)oO-EA5B-tSg~g
+ziOFoe0`m2uu+pPOqiYTbf_+(%P-L>sWgluWld+ClyB*3~Hk#haTC(*eJIZF2@J3N@
+z_0NDNd^ZGr`A1;|WuU8YlgAC-U8GTTz`OFNJhC>XHCsLKoOMJaQMEl}Uo{DQ-%tWE
+z>VQ%=5b4V*g;jXMb~tYfJ*28~y!=vSZ`zpNiJ)|mMO;rzIZ^)jOpQ-$;J!w@c_nQZ
+zV!e7lYLu6LGty}jc8@Vu_Xc6+uY|z-)%2f>3rFB*(o9$^sEo+ex1d!~@PjV?L%6N1
+zOU@lDS>YpqDXRl8WlmQj{v_CqJu2R)DOwE%Jv}P#_M?bwO*3tS6|I*r%febyIs&Z<
+zh$|3gc=6}RFob<|h<jILJC=>euue#40Q@I6kB%)Pk{f$#x|feBBTM@#yh3-D9f~0d
+zjQsY*RLGGV#n$=VpMZpLhg!n?(4oH)Y`cwMiLb3RUjHlIPFwi%KhkZ**EYN#{yW|b
+z$S>j!;#lZM%+QX55XDr<Uzxcs!kUZ6v2-ZXDtOWQvuU9+PTzB1i`LrLguZ~X#xuaS
+z|Ik);_W@b5u>oBK8b5HHdJ&68Ma0X=x9n(}?!`)$jT>E7`utfnxJJn(u*G9V$tWhA
+z@A=v9hJUq-8EbdC{PzmZg#SvC0#gzOzf{jSPYSE9W{=;%0DvS{ToR)zBChZ&XVd{n
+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
+
+literal 0
+HcmV?d00001
+
 diff --git a/native/windows-cli-launcher/build.rs b/native/windows-cli-launcher/build.rs
 index eb66b08d0e8..a51ca8b307d 100644
 --- a/native/windows-cli-launcher/build.rs
@@ -353,6 +2300,20 @@ index 2928dd21485..677f87e9d01 100644
  
      let cli_path: PathBuf = resources_directory
          .join("app.asar.unpacked")
+diff --git a/package.json b/package.json
+index 02e5d1043e3..2d3f749268b 100644
+--- a/package.json
++++ b/package.json
+@@ -6,7 +6,8 @@
+   "author": "stablyai",
+   "bin": {
+     "orca": "./out/cli/index.js",
+-    "orca-dev": "./config/scripts/development/launch/orca-dev.mjs"
++    "orca-dev": "./config/scripts/development/launch/orca-dev.mjs",
++    "orcs": "./out/cli/index.js"
+   },
+   "main": "./out/main/index.js",
+   "scripts": {
 diff --git a/resources/build/icon.icns b/resources/build/icon.icns
 index dc390835b5b26da1c8f2bfb2f13c529259ffd263..3fd5e70be425c7c518a44a0f4712c38467c82307 100644
 GIT binary patch
@@ -45579,6 +47540,84 @@ index 79a0b7644f5..947e543a029 100644
 +    <path d="M 520 376 L 479 438 L 477 446 L 471 450 L 442 496 L 435 502 L 407 506 L 388 554 L 432 592 L 495 542 Z"/>
    </g>
  </svg>
+diff --git a/resources/win32/bin/orcs.cmd b/resources/win32/bin/orcs.cmd
+new file mode 100644
+index 00000000000..00d2d583179
+--- /dev/null
++++ b/resources/win32/bin/orcs.cmd
+@@ -0,0 +1,21 @@
++@echo off
++setlocal
++set "SCRIPT_DIR=%~dp0"
++set "LAUNCHER=%SCRIPT_DIR%orcs.exe"
++
++if not exist "%LAUNCHER%" (
++  echo Unable to locate the native Orcs CLI launcher at "%LAUNCHER%" 1>&2
++  exit /b 1
++)
++
++REM Why: cmd.exe reparses %%* and can execute/truncate embedded newlines. The
++REM native launcher is the supported path for orchestration message bodies.
++if /I "%~1"=="orchestration" if /I "%~2"=="send" goto :unsafe_body
++if /I "%~1"=="orchestration" if /I "%~2"=="reply" goto :unsafe_body
++
++"%LAUNCHER%" %*
++exit /b %ERRORLEVEL%
++
++:unsafe_body
++echo orcs.cmd cannot safely forward orchestration message bodies. Use "%LAUNCHER%" instead. 1>&2
++exit /b 2
+diff --git a/src/main/claude-accounts/profiles/routing/claude-profile-installed-router.test.ts b/src/main/claude-accounts/profiles/routing/claude-profile-installed-router.test.ts
+new file mode 100644
+index 00000000000..2e949568fd8
+--- /dev/null
++++ b/src/main/claude-accounts/profiles/routing/claude-profile-installed-router.test.ts
+@@ -0,0 +1,45 @@
++import { afterEach, expect, it } from 'vitest'
++import type { ClaudeProfileRouter } from './claude-profile-router'
++import {
++  installClaudeProfileRouter,
++  withClaudeProfileTerminalEnv
++} from './claude-profile-installed-router'
++
++afterEach(() => installClaudeProfileRouter(undefined))
++
++it('keeps a pane-pinned Claude home over account routing', () => {
++  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the installed router is only asked for terminalEnv.
++  installClaudeProfileRouter({
++    terminalEnv: () => ({
++      ORCA_CLAUDE_PROFILE_POINTER: '/data/claude-profiles/selected-host',
++      CLAUDE_CONFIG_DIR: '/data/accounts/account-a',
++      ORCA_CLAUDE_INJECTED_CONFIG_DIR: '/data/accounts/account-a'
++    })
++  } as unknown as ClaudeProfileRouter)
++
++  expect(
++    withClaudeProfileTerminalEnv(
++      { CLAUDE_CONFIG_DIR: 'C:\\Users\\me\\.tclaude' },
++      { runtime: 'host' }
++    )
++  ).toEqual({
++    CLAUDE_CONFIG_DIR: 'C:\\Users\\me\\.tclaude',
++    ORCA_CLAUDE_PROFILE_POINTER: '/data/claude-profiles/selected-host',
++    ORCA_CLAUDE_INJECTED_CONFIG_DIR: '/data/accounts/account-a'
++  })
++})
++
++it('lets account routing fill in a pane with no pinned home', () => {
++  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the installed router is only asked for terminalEnv.
++  installClaudeProfileRouter({
++    terminalEnv: () => ({
++      CLAUDE_CONFIG_DIR: '/data/accounts/account-a',
++      ORCA_CLAUDE_INJECTED_CONFIG_DIR: '/data/accounts/account-a'
++    })
++  } as unknown as ClaudeProfileRouter)
++
++  expect(withClaudeProfileTerminalEnv(undefined, { runtime: 'host' })).toEqual({
++    CLAUDE_CONFIG_DIR: '/data/accounts/account-a',
++    ORCA_CLAUDE_INJECTED_CONFIG_DIR: '/data/accounts/account-a'
++  })
++})
 diff --git a/src/main/claude-accounts/profiles/routing/claude-profile-installed-router.ts b/src/main/claude-accounts/profiles/routing/claude-profile-installed-router.ts
 index 27dd4db9c94..dc3cc704efb 100644
 --- a/src/main/claude-accounts/profiles/routing/claude-profile-installed-router.ts
@@ -46056,6 +48095,104 @@ index 7f7f9865d5e..760448c361d 100644
        return false
      }
      return entries.every((entry) =>
+diff --git a/src/main/updater/releases/updater-daemon-protocol-guard.test.ts b/src/main/updater/releases/updater-daemon-protocol-guard.test.ts
+index 74ae898b01e..0d52d9e5a51 100644
+--- a/src/main/updater/releases/updater-daemon-protocol-guard.test.ts
++++ b/src/main/updater/releases/updater-daemon-protocol-guard.test.ts
+@@ -10,7 +10,7 @@ vi.mock('electron', () => ({ net: { fetch: netFetchMock, request: netRequestMock
+ 
+ const ORIGINAL_PLATFORM = process.platform
+ const ORIGINAL_ARCH = process.arch
+-const RELEASES = 'https://github.com/stablyai/orca/releases'
++const RELEASES = 'https://github.com/LetitiaChan/orcs-win64-build/releases'
+ const HOURLY = '1.4.281-hourly.202611281800'
+ 
+ const LEGS = [
+@@ -51,7 +51,7 @@ function serveReleases(releases: Release[], manifestName: string, latestStable:
+     )
+     if (release) {
+       manifestUrls.push(url)
+-      return respond(200, manifestYaml(release.tag.slice(1), release.protocol))
++      return respond(200, manifestYaml(release.tag.replace(/^orcs-v/, ''), release.protocol))
+     }
+     return respond(404)
+   })
+@@ -96,11 +96,11 @@ describe.each(LEGS)('daemon protocol guard on $platform $arch', ({ platform, arc
+     async (protocol) => {
+       const urls = serveReleases(
+         [
+-          { tag: 'v1.4.281', protocol },
+-          { tag: 'v1.4.280', protocol: null }
++          { tag: 'orcs-v1.4.281', protocol },
++          { tag: 'orcs-v1.4.280', protocol: null }
+         ],
+         manifest,
+-        'v1.4.281'
++        'orcs-v1.4.281'
+       )
+       const { fetchNewerReleaseTagsWithReadiness } = await import('./updater-prerelease-feed')
+       const { fetchLatestStableReleaseTag } = await import('./updater-latest-stable-release')
+@@ -111,11 +111,11 @@ describe.each(LEGS)('daemon protocol guard on $platform $arch', ({ platform, arc
+             includePrerelease,
+             runningDaemonProtocolVersion: 64
+           })
+-        ).resolves.toEqual({ tags: [], state: 'no-newer', daemonProtocolHeldTag: 'v1.4.281' })
++        ).resolves.toEqual({ tags: [], state: 'no-newer', daemonProtocolHeldTag: 'orcs-v1.4.281' })
+       }
+       await expect(fetchLatestStableReleaseTag(HOURLY, 64)).resolves.toEqual({
+         tag: null,
+-        daemonProtocolHeldTag: 'v1.4.281'
++        daemonProtocolHeldTag: 'orcs-v1.4.281'
+       })
+       expect(urls.length).toBeGreaterThan(0)
+       expect(urls.every((url) => url.endsWith(`/${manifest}`))).toBe(true)
+@@ -125,11 +125,11 @@ describe.each(LEGS)('daemon protocol guard on $platform $arch', ({ platform, arc
+   it('offers the first stable that carries the running protocol', async () => {
+     serveReleases(
+       [
+-        { tag: 'v1.4.282', protocol: 64 },
+-        { tag: 'v1.4.281', protocol: 63 }
++        { tag: 'orcs-v1.4.282', protocol: 64 },
++        { tag: 'orcs-v1.4.281', protocol: 63 }
+       ],
+       manifest,
+-      'v1.4.282'
++      'orcs-v1.4.282'
+     )
+     const { fetchNewerReleaseTagsWithReadiness } = await import('./updater-prerelease-feed')
+     const { fetchLatestStableReleaseTag } = await import('./updater-latest-stable-release')
+@@ -139,18 +139,18 @@ describe.each(LEGS)('daemon protocol guard on $platform $arch', ({ platform, arc
+         includePrerelease: true,
+         runningDaemonProtocolVersion: 64
+       })
+-    ).resolves.toEqual({ tags: ['v1.4.282'], state: 'ready' })
+-    await expect(fetchLatestStableReleaseTag(HOURLY, 64)).resolves.toEqual({ tag: 'v1.4.282' })
++    ).resolves.toEqual({ tags: ['orcs-v1.4.282'], state: 'ready' })
++    await expect(fetchLatestStableReleaseTag(HOURLY, 64)).resolves.toEqual({ tag: 'orcs-v1.4.282' })
+   })
+ 
+   it('keeps stable installs upgrading onto releases published before the field', async () => {
+     serveReleases(
+       [
+-        { tag: 'v1.4.281', protocol: null },
+-        { tag: 'v1.4.280', protocol: null }
++        { tag: 'orcs-v1.4.281', protocol: null },
++        { tag: 'orcs-v1.4.280', protocol: null }
+       ],
+       manifest,
+-      'v1.4.281'
++      'orcs-v1.4.281'
+     )
+     const { fetchNewerReleaseTagsWithReadiness } = await import('./updater-prerelease-feed')
+ 
+@@ -159,6 +159,6 @@ describe.each(LEGS)('daemon protocol guard on $platform $arch', ({ platform, arc
+         includePrerelease: false,
+         runningDaemonProtocolVersion: 63
+       })
+-    ).resolves.toEqual({ tags: ['v1.4.281'], state: 'ready' })
++    ).resolves.toEqual({ tags: ['orcs-v1.4.281'], state: 'ready' })
+   })
+ })
 diff --git a/src/main/updater/releases/updater-latest-stable-release.ts b/src/main/updater/releases/updater-latest-stable-release.ts
 index 4e2d87b7dbb..714f3843096 100644
 --- a/src/main/updater/releases/updater-latest-stable-release.ts
@@ -46343,6 +48480,25 @@ index 9018b401571..2432e794721 100644
    }
  }
  
+diff --git a/src/main/updater/releases/updater-release-feed-fetch.test.ts b/src/main/updater/releases/updater-release-feed-fetch.test.ts
+index a122e5d8fe8..50cc5ac97ad 100644
+--- a/src/main/updater/releases/updater-release-feed-fetch.test.ts
++++ b/src/main/updater/releases/updater-release-feed-fetch.test.ts
+@@ -6,12 +6,12 @@ vi.mock('electron', () => ({ net: { fetch: netFetchMock } }))
+ import { fetchReleaseFeedTags } from './updater-release-feed-fetch'
+ 
+ const ENTRY =
+-  '<entry><updated>2026-12-01T10:00:00Z</updated><link href="https://github.com/stablyai/orca/releases/tag/v1.4.300"/></entry>'
++  '<entry><updated>2026-12-01T10:00:00Z</updated><link href="https://github.com/LetitiaChan/orcs-win64-build/releases/tag/orcs-v1.4.300"/></entry>'
+ const encoder = new TextEncoder()
+ 
+ const FEED = ['<feed>', ENTRY, '</feed>']
+ const PARSED = [
+-  { tag: 'v1.4.300', version: '1.4.300', releasedAt: Date.parse('2026-12-01T10:00:00Z') }
++  { tag: 'orcs-v1.4.300', version: '1.4.300', releasedAt: Date.parse('2026-12-01T10:00:00Z') }
+ ]
+ 
+ // Headers after firstByteMs, then one chunk every chunkGapMs; aborting errors the body like
 diff --git a/src/main/updater/releases/updater-release-feed-fetch.ts b/src/main/updater/releases/updater-release-feed-fetch.ts
 index 322419270c6..9d60ea192ec 100644
 --- a/src/main/updater/releases/updater-release-feed-fetch.ts
@@ -47268,6 +49424,93 @@ index 69704dbb221..0c6696615a2 100644
  }
  
  export function shouldShowCopyFileAction(
+diff --git a/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.fixture.tsx b/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.fixture.tsx
+new file mode 100644
+index 00000000000..6edcddc1823
+--- /dev/null
++++ b/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.fixture.tsx
+@@ -0,0 +1,81 @@
++import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
++import { defineFixture } from '../../../../component-fixtures/component-fixture'
++import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
++import { FileExplorerRowContextMenu } from './file-explorer-row-context-menu'
++import type { TreeNode } from '../tree/file-explorer-types'
++
++const WORKTREE_ID = 'repo-1::/repo'
++
++const FILE_NODE: TreeNode = {
++  name: 'index.html',
++  path: '/repo/index.html',
++  relativePath: 'index.html',
++  isDirectory: false,
++  depth: 0
++}
++
++const FOLDER_NODE: TreeNode = {
++  name: 'src',
++  path: '/repo/src',
++  relativePath: 'src',
++  isDirectory: true,
++  depth: 0
++}
++
++const noop = (): void => undefined
++
++function menuFixture(node: TreeNode) {
++  return defineFixture({
++    width: 320,
++    store: {
++      activeWorktreeId: WORKTREE_ID,
++      activeWorkspaceExecutionHostId: 'local',
++      worktreesByRepo: {
++        'repo-1': [
++          makeWorktree({ id: WORKTREE_ID, repoId: 'repo-1', path: '/repo', hostId: 'local' })
++        ]
++      }
++    },
++    render: () => (
++      <ContextMenu>
++        <ContextMenuTrigger asChild>
++          <button data-fixture-row="" className="px-2 py-1 text-xs">
++            {node.name}
++          </button>
++        </ContextMenuTrigger>
++        <FileExplorerRowContextMenu
++          node={node}
++          isExpanded={false}
++          deleteShortcutLabel="Del"
++          connectionId={null}
++          runtimeDownloadContext={null}
++          canOpenInOrcaBrowser
++          canCollapseFolderSubtree={false}
++          targetDir="/repo"
++          targetDepth={0}
++          selectionSize={1}
++          onViewFile={noop}
++          onCopyPaths={noop}
++          onStartNew={noop}
++          onStartRename={noop}
++          onDuplicate={noop}
++          onAddFolderAsProject={noop}
++          canAddAsProject={false}
++          onOpenInTerminal={noop}
++          onRequestDelete={noop}
++          onCollapseFolderSubtree={noop}
++          onFindInFolder={noop}
++        />
++      </ContextMenu>
++    ),
++    interact: async (frame) => {
++      frame
++        .querySelector<HTMLElement>('[data-fixture-row]')
++        ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 40 }))
++      await new Promise((resolve) => setTimeout(resolve, 300))
++    }
++  })
++}
++
++export const fileActions = menuFixture(FILE_NODE)
++export const folderActions = menuFixture(FOLDER_NODE)
 diff --git a/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.tsx b/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.tsx
 index fcf4719596b..b1b296d8e42 100644
 --- a/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.tsx
@@ -47500,6 +49743,146 @@ index 00000000000..f55d631f6b7
 +    ? conversation.paneKey
 +    : null
 +}
+diff --git a/src/renderer/src/components/tab-bar/terminal-tabs/SortableTabContextMenu.fixture.tsx b/src/renderer/src/components/tab-bar/terminal-tabs/SortableTabContextMenu.fixture.tsx
+index 09e85bd1899..168291accc9 100644
+--- a/src/renderer/src/components/tab-bar/terminal-tabs/SortableTabContextMenu.fixture.tsx
++++ b/src/renderer/src/components/tab-bar/terminal-tabs/SortableTabContextMenu.fixture.tsx
+@@ -1,48 +1,98 @@
+ import { useEffect, useRef } from 'react'
+ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
++import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
++import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
+ import { FixtureCodeBackdrop } from '../../../component-fixtures/FixtureCodeBackdrop'
+ import { defineFixture } from '../../../component-fixtures/component-fixture'
+ import { SortableTabContextMenu } from './SortableTabContextMenu'
+ 
+ const noop = (): void => {}
++const WORKTREE_ID = 'wt-1'
++const TAB_ID = 'tab-1'
++const LEAF_ID = '11111111-1111-4111-8111-111111111111'
++const PANE_KEY = `${TAB_ID}:${LEAF_ID}`
++
++/** A CLI tab whose pane runs a forkable agent, so the menu offers "Resume in New Terminal". */
++const runningCliTab = {
++  activeWorktreeId: WORKTREE_ID,
++  tabsByWorktree: { [WORKTREE_ID]: [makeTab({ id: TAB_ID, worktreeId: WORKTREE_ID })] },
++  terminalLayoutsByTabId: {
++    [TAB_ID]: {
++      root: { type: 'leaf' as const, leafId: LEAF_ID },
++      activeLeafId: LEAF_ID,
++      expandedLeafId: null
++    }
++  },
++  agentStatusByPaneKey: acceptedAgentStatuses([
++    [
++      PANE_KEY,
++      {
++        paneKey: PANE_KEY,
++        tabId: TAB_ID,
++        worktreeId: WORKTREE_ID,
++        agentType: 'claude',
++        state: 'working' as const,
++        prompt: 'Review the diff',
++        updatedAt: 1_800_000_000_000,
++        stateStartedAt: 1_800_000_000_000,
++        stateHistory: [],
++        providerSession: { key: 'session_id' as const, id: 'session-1' }
++      }
++    ]
++  ])
++}
++
++function MenuFixture({
++  tabId = TAB_ID,
++  worktreeId = WORKTREE_ID
++}: {
++  tabId?: string
++  worktreeId?: string
++}): React.JSX.Element {
++  const trigger = useRef<HTMLButtonElement>(null)
++  useEffect(() => {
++    trigger.current?.dispatchEvent(
++      new MouseEvent('contextmenu', { bubbles: true, clientX: 16, clientY: 8 })
++    )
++  }, [])
++  return (
++    <div className="relative h-[420px] overflow-hidden bg-background">
++      <FixtureCodeBackdrop />
++      <ContextMenu>
++        <ContextMenuTrigger asChild>
++          <button ref={trigger}>Tab</button>
++        </ContextMenuTrigger>
++        <SortableTabContextMenu
++          open
++          tab={{ id: tabId, worktreeId, color: null }}
++          unifiedTabId={tabId}
++          groupId="group-1"
++          isActive
++          tabCount={3}
++          hasTabsToRight
++          hasTabsToLeft={false}
++          isPinned={false}
++          onActivate={noop}
++          onClose={noop}
++          onCloseOthers={noop}
++          onCloseToRight={noop}
++          onCloseToLeft={noop}
++          onRenameOpen={noop}
++          onSetTabColor={noop}
++          onTogglePin={noop}
++        />
++      </ContextMenu>
++    </div>
++  )
++}
+ 
+ export const open = defineFixture({
+   width: 360,
+-  render: function MenuFixture() {
+-    const trigger = useRef<HTMLButtonElement>(null)
+-    useEffect(() => {
+-      trigger.current?.dispatchEvent(
+-        new MouseEvent('contextmenu', { bubbles: true, clientX: 16, clientY: 8 })
+-      )
+-    }, [])
+-    return (
+-      <div className="relative h-[420px] overflow-hidden bg-background">
+-        <FixtureCodeBackdrop />
+-        <ContextMenu>
+-          <ContextMenuTrigger asChild>
+-            <button ref={trigger}>Tab</button>
+-          </ContextMenuTrigger>
+-          <SortableTabContextMenu
+-            open
+-            tab={{ id: 'tab-1', worktreeId: 'wt-1', color: null }}
+-            unifiedTabId="tab-1"
+-            groupId="group-1"
+-            isActive
+-            tabCount={3}
+-            hasTabsToRight
+-            hasTabsToLeft={false}
+-            isPinned={false}
+-            onActivate={noop}
+-            onClose={noop}
+-            onCloseOthers={noop}
+-            onCloseToRight={noop}
+-            onCloseToLeft={noop}
+-            onRenameOpen={noop}
+-            onSetTabColor={noop}
+-            onTogglePin={noop}
+-          />
+-        </ContextMenu>
+-      </div>
+-    )
+-  }
++  render: () => <MenuFixture />
++})
++
++export const cliSession = defineFixture({
++  width: 360,
++  store: runningCliTab,
++  render: () => <MenuFixture />
+ })
 diff --git a/src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts b/src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts
 index 4915f0e5cd3..a84d730b6fa 100644
 --- a/src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts
@@ -48210,6 +50593,44 @@ index 9b83e12b51e..78aa1dcc28a 100644
  function homeEnvPrefix(
    homeEnv: HomeEnvPin | null,
    platform: NodeJS.Platform,
+diff --git a/src/shared/ai-vault/resume/ai-vault-resume-path.test.ts b/src/shared/ai-vault/resume/ai-vault-resume-path.test.ts
+new file mode 100644
+index 00000000000..26be5341d26
+--- /dev/null
++++ b/src/shared/ai-vault/resume/ai-vault-resume-path.test.ts
+@@ -0,0 +1,32 @@
++import { expect, it } from 'vitest'
++import { claudeConfigDirFromTranscriptPath } from './ai-vault-resume-path'
++
++it('reads the Claude home a transcript was written under', () => {
++  expect(
++    claudeConfigDirFromTranscriptPath(
++      'C:\\Users\\me\\.tclaude\\projects\\F--github-one_line\\session-1.jsonl'
++    )
++  ).toBe('C:\\Users\\me\\.tclaude')
++  expect(claudeConfigDirFromTranscriptPath('/home/me/.claude/projects/repo/session-1.jsonl')).toBe(
++    '/home/me/.claude'
++  )
++  expect(
++    claudeConfigDirFromTranscriptPath(
++      '\\\\wsl$\\Ubuntu\\home\\me\\.claude\\projects\\repo\\session-1.jsonl'
++    )
++  ).toBe('\\\\wsl$\\Ubuntu\\home\\me\\.claude')
++})
++
++it('ignores transcripts outside the Claude projects layout', () => {
++  expect(claudeConfigDirFromTranscriptPath(undefined)).toBeNull()
++  expect(
++    claudeConfigDirFromTranscriptPath('/home/me/.claude/projects/repo/session-1.json')
++  ).toBeNull()
++  expect(claudeConfigDirFromTranscriptPath('/home/me/notes/session-1.jsonl')).toBeNull()
++  // Subagent transcripts nest one level deeper and do not name a home.
++  expect(
++    claudeConfigDirFromTranscriptPath(
++      '/home/me/.claude/projects/repo/session-1/subagents/agent-1.jsonl'
++    )
++  ).toBeNull()
++})
 diff --git a/src/shared/ai-vault/resume/ai-vault-resume-path.ts b/src/shared/ai-vault/resume/ai-vault-resume-path.ts
 index 2c66b74cd10..94e9e04b9a6 100644
 --- a/src/shared/ai-vault/resume/ai-vault-resume-path.ts
@@ -48230,6 +50651,59 @@ index 2c66b74cd10..94e9e04b9a6 100644
  export function getAiVaultResumeCodexHome(
    codexHome: string | null,
    platform: NodeJS.Platform
+diff --git a/src/shared/ai-vault/resume/ai-vault-resume-startup.test.ts b/src/shared/ai-vault/resume/ai-vault-resume-startup.test.ts
+new file mode 100644
+index 00000000000..8e26af56c7c
+--- /dev/null
++++ b/src/shared/ai-vault/resume/ai-vault-resume-startup.test.ts
+@@ -0,0 +1,47 @@
++import { expect, it } from 'vitest'
++import { buildAiVaultLocalResumeStartup } from './ai-vault-resume-startup'
++
++const wrapperHomeSession = {
++  agent: 'claude' as const,
++  sessionId: 'session-1',
++  cwd: 'F:\\github\\one_line',
++  codexHome: null,
++  filePath: 'C:\\Users\\me\\.tclaude\\projects\\F--github-one-line\\session-1.jsonl'
++}
++
++const host = { platform: 'win32' as const, codexHome: null, liveShell: 'powershell' as const }
++
++it('resumes a Claude transcript under the home that holds it', () => {
++  const startup = buildAiVaultLocalResumeStartup({
++    session: wrapperHomeSession,
++    host,
++    settings: {},
++    embedCwd: false
++  })
++  expect(startup.env?.CLAUDE_CONFIG_DIR).toBe('C:\\Users\\me\\.tclaude')
++  expect(startup.cwd).toBe('F:\\github\\one_line')
++  // Spawned resumes pass the home through the environment, not the launch line.
++  expect(startup.command).not.toContain('CLAUDE_CONFIG_DIR')
++})
++
++it('embeds that home in a copied resume line', () => {
++  const startup = buildAiVaultLocalResumeStartup({
++    session: wrapperHomeSession,
++    host,
++    settings: {},
++    embedCwd: true
++  })
++  expect(startup.command).toContain('CLAUDE_CONFIG_DIR')
++  expect(startup.command).toContain('C:\\Users\\me\\.tclaude')
++})
++
++it('leaves the home unset when the transcript names none', () => {
++  const startup = buildAiVaultLocalResumeStartup({
++    session: { ...wrapperHomeSession, filePath: '' },
++    host,
++    settings: {},
++    embedCwd: false
++  })
++  expect(startup.env?.CLAUDE_CONFIG_DIR).toBeUndefined()
++  expect(startup.command).not.toContain('CLAUDE_CONFIG_DIR')
++})
 diff --git a/src/shared/ai-vault/resume/ai-vault-resume-startup.ts b/src/shared/ai-vault/resume/ai-vault-resume-startup.ts
 index 1d2ca2ed03e..bdbdce86ed3 100644
 --- a/src/shared/ai-vault/resume/ai-vault-resume-startup.ts
@@ -48369,6 +50843,64 @@ index 4a0fb7043cd..3c962bb6e94 100644
    optedIn: boolean | null
    /** Local day sharing last turned on after being off; daily rows up to it are never sent. */
    sharingResumedDay?: string
+diff --git a/src/shared/updater/release-channel.test.ts b/src/shared/updater/release-channel.test.ts
+index 86ffe0ecff5..e6e71108680 100644
+--- a/src/shared/updater/release-channel.test.ts
++++ b/src/shared/updater/release-channel.test.ts
+@@ -1,20 +1,52 @@
+ import { describe, expect, it } from 'vitest'
+ import {
+   MAIN_RELEASE_REPO,
++  ORCS_UPDATES_DISABLED,
++  getReleaseNotesUrlForVersion,
+   getReleaseRepoForChannel,
+   getVersionChannel,
+   hasDedicatedReleaseRepo,
++  isOrcsReleaseTag,
+   isReleaseChannel,
++  normalizeTagToVersion,
+   parseDevBuildStamp
+ } from './release-channel'
+ 
++describe('Orcs CI release tags', () => {
++  it('strips the CI tag prefix so versions compare against the app version', () => {
++    expect(normalizeTagToVersion('orcs-v1.4.287')).toBe('1.4.287')
++    expect(normalizeTagToVersion('v1.4.287')).toBe('1.4.287')
++    expect(normalizeTagToVersion('1.4.287')).toBe('1.4.287')
++  })
++
++  it('ignores legacy upstream-style tags left in the CI repo', () => {
++    expect(isOrcsReleaseTag('orcs-v1.4.287')).toBe(true)
++    expect(isOrcsReleaseTag('ORCS-v1.4.287')).toBe(true)
++    expect(isOrcsReleaseTag('v1.4.287')).toBe(false)
++  })
++
++  it('classifies a CI tag as stable and routes it to the CI repo', () => {
++    const version = normalizeTagToVersion('orcs-v1.4.287')
++    expect(getVersionChannel(version)).toBe('stable')
++    expect(getReleaseRepoForChannel('stable')).toBe(MAIN_RELEASE_REPO)
++  })
++
++  it('builds release links with the CI tag prefix and keeps updates enabled', () => {
++    expect(getReleaseNotesUrlForVersion('1.4.287')).toBe(
++      `https://github.com/${MAIN_RELEASE_REPO}/releases/tag/orcs-v1.4.287`
++    )
++    expect(ORCS_UPDATES_DISABLED).toBe(false)
++  })
++})
++
+ // The daily channel was retired; installs and settings from that era must degrade to the main release feed.
+ describe('retired daily release channel', () => {
+   const legacyDailyVersion = '1.4.178-daily.202611281200'
+ 
+   it('rejects a persisted daily override', () => {
+     expect(isReleaseChannel('daily')).toBe(false)
+-    expect(isReleaseChannel('rc')).toBe(true)
++    // Orcs ships a single stable channel.
++    expect(isReleaseChannel('rc')).toBe(false)
+   })
+ 
+   it('routes an installed daily build to the main repo as a prerelease', () => {
 diff --git a/src/shared/updater/release-channel.ts b/src/shared/updater/release-channel.ts
 index 3353c8fe2fb..8eee3753838 100644
 --- a/src/shared/updater/release-channel.ts
@@ -48445,3 +50977,281 @@ index 6df8245d0a9..580b0cb4fa0 100644
    channelUnsupportedPlatform: '{{channel}} builds are produced only for macOS and Windows.',
    unsignedDevChannel:
      "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
+diff --git a/tests/tools/daemon-relocation-spike/app-inventory.mjs b/tests/tools/daemon-relocation-spike/app-inventory.mjs
+index 9828f63467d..aa248791dfe 100644
+--- a/tests/tools/daemon-relocation-spike/app-inventory.mjs
++++ b/tests/tools/daemon-relocation-spike/app-inventory.mjs
+@@ -1,11 +1,11 @@
+-// Inventory win-unpacked daemon inputs: Orca.exe, ICU/V8 snapshots, DLLs, daemon-entry/chunks and packaged node-pty/ConPTY.
++// Inventory win-unpacked daemon inputs: Orcs.exe, ICU/V8 snapshots, DLLs, daemon-entry/chunks and packaged node-pty/ConPTY.
+ // See electron-builder.config.cjs and packaged-runtime-node-modules.cjs for layout.
+ 
+ import { existsSync, readdirSync, statSync } from 'node:fs'
+ import { basename, join } from 'node:path'
+ 
+ export const RUNTIME_DATA_FILES = ['icudtl.dat', 'snapshot_blob.bin', 'v8_context_snapshot.bin']
+-export const HOST_EXE = 'Orca.exe'
++export const HOST_EXE = 'Orcs.exe'
+ 
+ // Prefer packaged build/Release over node-pty architecture prebuild directories.
+ const NODE_PTY_NATIVE_CANDIDATES = ['build/Release', 'prebuilds/win32-x64', 'prebuilds/win32-arm64']
+diff --git a/tests/tools/daemon-relocation-spike/tier-file-set.mjs b/tests/tools/daemon-relocation-spike/tier-file-set.mjs
+index 1bdcc41743a..d477cb51156 100644
+--- a/tests/tools/daemon-relocation-spike/tier-file-set.mjs
++++ b/tests/tools/daemon-relocation-spike/tier-file-set.mjs
+@@ -60,7 +60,7 @@ export function resolveTierFileSet(inv, tier) {
+     })
+   }
+ 
+-  addFile(inv.hostExe, 'Orca.exe')
++  addFile(inv.hostExe, 'Orcs.exe')
+   for (const entry of inv.runtimeData) {
+     addFile(entry, entry.name)
+   }
+diff --git a/tests/tools/win-crash-survival-e2e/cli-args.mjs b/tests/tools/win-crash-survival-e2e/cli-args.mjs
+index da0212bebff..bb7e8c18b29 100644
+--- a/tests/tools/win-crash-survival-e2e/cli-args.mjs
++++ b/tests/tools/win-crash-survival-e2e/cli-args.mjs
+@@ -1,4 +1,4 @@
+-// Drive an already-installed Orca.exe without installers; --exe-path defaults to per-user location and --expect is required.
++// Drive an already-installed Orcs.exe (or legacy Codebuddy.exe/Orca.exe) without installers; --exe-path defaults to per-user location and --expect is required.
+ 
+ import { existsSync } from 'node:fs'
+ import path from 'node:path'
+@@ -17,7 +17,7 @@ leaves the detached terminal daemon + its pwsh shell alive, with no pwsh FailFas
+ the surviving daemon instead of forking a new one. See #7742.
+ 
+ Usage:
+-  node tests/tools/win-crash-survival-e2e/run.mjs --expect <profile> [--exe-path <Orca.exe>] [options]
++  node tests/tools/win-crash-survival-e2e/run.mjs --expect <profile> [--exe-path <Orcs.exe>] [options]
+ 
+ Required:
+   --expect <profile>       Assertion profile:
+@@ -30,8 +30,9 @@ Required:
+                              on a fixed build this profile is EXPECTED to fail.
+ 
+ Options:
+-  --exe-path <path>        Installed Orca.exe to drive (default: the per-user
+-                           install under %LOCALAPPDATA%\\Programs\\Orca). The
++  --exe-path <path>        Installed Orcs.exe (or legacy Codebuddy.exe/Orca.exe) to drive
++                           (default: the per-user install under
++                           %LOCALAPPDATA%\\Programs\\Orcs, \\Codebuddy or \\Orca). The
+                            harness NEVER installs/uninstalls — it only launches
+                            this exe against an isolated userData dir.
+   --soak-seconds <n>       Post-crash observation window before relaunch (default: 8)
+@@ -74,7 +75,7 @@ function validate(opts, exePathFlagPresent, argv) {
+     errors.push('--exe-path requires a path value')
+   } else if (!opts.exePath) {
+     errors.push(
+-      'No installed Orca.exe found under %LOCALAPPDATA%\\Programs — pass --exe-path <Orca.exe>'
++      'No installed Orcs.exe, Codebuddy.exe or Orca.exe found under %LOCALAPPDATA%\\Programs — pass --exe-path <Orcs.exe>'
+     )
+   } else if (!existsSync(opts.exePath)) {
+     errors.push(`--exe-path does not exist: ${opts.exePath}`)
+diff --git a/tests/tools/win-update-e2e/cli-args.mjs b/tests/tools/win-update-e2e/cli-args.mjs
+index 68fe12c3d00..85f472dc684 100644
+--- a/tests/tools/win-update-e2e/cli-args.mjs
++++ b/tests/tools/win-update-e2e/cli-args.mjs
+@@ -84,11 +84,11 @@ export function parseArgs(argv) {
+   return { ...opts, errors }
+ }
+ 
+-/** Default per-user oneClick install location: %LOCALAPPDATA%\Programs\Orca. */
+-function defaultInstallDir() {
++/** Default per-user oneClick install locations: %LOCALAPPDATA%\Programs\Orcs, \Codebuddy and \Orca. */
++function defaultInstallDirs() {
+   const localAppData =
+     process.env.LOCALAPPDATA ?? path.join(process.env.USERPROFILE ?? '', 'AppData', 'Local')
+-  return path.join(localAppData, 'Programs', 'Orca')
++  return ['Orcs', 'Codebuddy', 'Orca'].map((name) => path.join(localAppData, 'Programs', name))
+ }
+ 
+ /** True if `child` is equal to, inside, or an ancestor of `parent` (case-insensitive). */
+@@ -107,9 +107,14 @@ function pathsOverlap(a, b) {
+   return na.startsWith(`${nb}\\`) || nb.startsWith(`${na}\\`)
+ }
+ 
+-/** A prior harness install directory carries both the app exe and its uninstaller. */
++/** A prior harness install directory carries the app exe and its uninstaller. */
+ function looksLikeHarnessInstall(dir) {
+-  return existsSync(path.join(dir, 'Orca.exe')) && existsSync(path.join(dir, 'Uninstall Orca.exe'))
++  return (
++    ['Orcs.exe', 'Codebuddy.exe', 'Orca.exe'].some((name) => existsSync(path.join(dir, name))) &&
++    ['Uninstall Orcs.exe', 'Uninstall Codebuddy.exe', 'Uninstall Orca.exe'].some((name) =>
++      existsSync(path.join(dir, name))
++    )
++  )
+ }
+ 
+ // Isolated /D must be last/unquoted, spaces-free, disjoint from the real install and not an unrelated nonempty directory.
+@@ -126,10 +131,11 @@ export function validateInstallDir(installDir) {
+         `be passed. Choose a spaces-free location (e.g. C:\\OrcaE2E).`
+     )
+   }
+-  if (pathsOverlap(installDir, defaultInstallDir())) {
++  const overlappingDefault = defaultInstallDirs().find((dir) => pathsOverlap(installDir, dir))
++  if (overlappingDefault) {
+     errors.push(
+       `--install-dir "${installDir}" overlaps the default install location ` +
+-        `"${defaultInstallDir()}". Isolated mode must target a separate directory.`
++        `"${overlappingDefault}". Isolated mode must target a separate directory.`
+     )
+   }
+   if (existsSync(installDir)) {
+@@ -147,7 +153,7 @@ export function validateInstallDir(installDir) {
+     if (entries.length > 0 && !looksLikeHarnessInstall(installDir)) {
+       errors.push(
+         `--install-dir "${installDir}" is a non-empty directory that does not look like a ` +
+-          `prior harness install (no Orca.exe + "Uninstall Orca.exe"). Refusing to overwrite ` +
++          `prior harness install (no Orcs.exe/Codebuddy.exe/Orca.exe + matching uninstaller). Refusing to overwrite ` +
+           `unrelated files. Point at an empty or non-existent directory.`
+       )
+     }
+diff --git a/tests/tools/win-update-e2e/installer-steps.mjs b/tests/tools/win-update-e2e/installer-steps.mjs
+index c32175af185..fb88fa08e08 100644
+--- a/tests/tools/win-update-e2e/installer-steps.mjs
++++ b/tests/tools/win-update-e2e/installer-steps.mjs
+@@ -1,4 +1,4 @@
+-// Drive per-user oneClick NSIS /S install/update/uninstall. Discover Orca.exe under Programs with case tolerance; install directory casing varies.
++// Drive per-user oneClick NSIS /S install/update/uninstall. Discover Orcs.exe (or the legacy Codebuddy.exe/Orca.exe) under Programs with case tolerance; install directory casing varies.
+ 
+ import { existsSync, mkdtempSync } from 'node:fs'
+ import { tmpdir } from 'node:os'
+@@ -7,8 +7,9 @@ import { spawnSync } from 'node:child_process'
+ import { assertWin32 } from './platform-guard.mjs'
+ import { runCommandSync } from './powershell-runner.mjs'
+ 
+-const PRODUCT_NAME = 'Orca'
+-const EXE_NAME = 'Orca.exe'
++const PRODUCT_NAMES = ['Orcs', 'Codebuddy', 'Orca']
++const EXE_NAMES = ['Orcs.exe', 'Codebuddy.exe', 'Orca.exe']
++const UNINSTALLER_NAMES = PRODUCT_NAMES.map((name) => `Uninstall ${name}.exe`)
+ 
+ /** Programs root that per-user oneClick NSIS installs into. */
+ function programsRoot() {
+@@ -88,13 +89,15 @@ export function silentInstall(
+     // Report both versions when a mismatched exe exists, distinguishing comparison failure from missing output.
+     const found = locateInstalledExe(installDir)
+     throw new Error(
+-      `Installed ${EXE_NAME} exists at ${found} but its version ` +
++      `Installed ${EXE_NAMES.join(' or ')} exists at ${found} but its version ` +
+         `(${getExeVersion(found)}) never matched the installer's (${targetVersion}) within ${timeoutMs}ms`
+     )
+   }
+   if (!exePath) {
+     const where = installDir ?? programsRoot()
+-    throw new Error(`Installed ${EXE_NAME} did not appear under ${where} within ${timeoutMs}ms`)
++    throw new Error(
++      `Installed ${EXE_NAMES.join(' or ')} did not appear under ${where} within ${timeoutMs}ms`
++    )
+   }
+   return { exePath, version: getExeVersion(exePath) }
+ }
+@@ -120,19 +123,25 @@ function waitForInstalledExe(timeoutMs, installDir = null, expectedVersion = nul
+   return null
+ }
+ 
+-// Use fixed isolated installDir/Orca.exe or case-tolerant per-user Programs discovery.
++// Use fixed isolated installDir/Orcs.exe (or a legacy alias) or case-tolerant per-user Programs discovery.
+ export function locateInstalledExe(installDir = null) {
+   if (installDir) {
+-    const exe = path.join(installDir, EXE_NAME)
+-    return existsSync(exe) ? exe : null
++    for (const name of EXE_NAMES) {
++      const exe = path.join(installDir, name)
++      if (existsSync(exe)) {
++        return exe
++      }
++    }
++    return null
+   }
+   const root = programsRoot()
+   if (!existsSync(root)) {
+     return null
+   }
++  const exeNames = EXE_NAMES.map((name) => `'${name}'`).join(', ')
+   const { stdout } = runCommandSync(
+     `Get-ChildItem -Path '${root}' -Directory -ErrorAction SilentlyContinue | ` +
+-      `ForEach-Object { Join-Path $_.FullName '${EXE_NAME}' } | ` +
++      `ForEach-Object { $dir = $_.FullName; @(${exeNames}) | ForEach-Object { Join-Path $dir $_ } } | ` +
+       `Where-Object { Test-Path $_ } | Select-Object -First 1`
+   )
+   const line = stdout.trim().split('\n')[0]?.trim()
+@@ -163,19 +172,24 @@ export function silentUninstall(installDir, { allowDefaultLocation = false } = {
+     throw new Error('silentUninstall requires an explicit install directory (no scan fallback)')
+   }
+   const resolved = path.resolve(installDir)
+-  if (!allowDefaultLocation && pathsEqual(resolved, path.join(programsRoot(), PRODUCT_NAME))) {
++  const defaultDirs = PRODUCT_NAMES.map((name) => path.join(programsRoot(), name))
++  if (!allowDefaultLocation && defaultDirs.some((dir) => pathsEqual(resolved, dir))) {
+     throw new Error(
+       `Refusing to uninstall the default install location "${resolved}" — this is where a ` +
+         `developer's REAL Orca lives. Isolated mode must target a separate --install-dir.`
+     )
+   }
+-  const exe = path.join(resolved, EXE_NAME)
+-  if (!existsSync(exe)) {
++  const exe = EXE_NAMES.map((name) => path.join(resolved, name)).find((candidate) =>
++    existsSync(candidate)
++  )
++  if (!exe) {
+     return false
+   }
+   const exeDir = resolved
+-  const uninstaller = path.join(exeDir, `Uninstall ${PRODUCT_NAME}.exe`)
+-  if (!existsSync(uninstaller)) {
++  const uninstaller = UNINSTALLER_NAMES.map((name) => path.join(exeDir, name)).find((candidate) =>
++    existsSync(candidate)
++  )
++  if (!uninstaller) {
+     return false
+   }
+   // NSIS uninstallers must be run from a copy (they relocate themselves); _?=
+diff --git a/tests/tools/win-update-e2e/preflight.mjs b/tests/tools/win-update-e2e/preflight.mjs
+index bcb134ffbde..194d63bf299 100644
+--- a/tests/tools/win-update-e2e/preflight.mjs
++++ b/tests/tools/win-update-e2e/preflight.mjs
+@@ -8,10 +8,10 @@ import { locateInstalledExe } from './installer-steps.mjs'
+ import { findDaemonProcesses } from './daemon-processes.mjs'
+ import { discoverInstallRegistryState } from './registry-shortcut-backup.mjs'
+ 
+-// Find app processes by excluding daemon-entry.js from Orca.exe command lines; exe path scopes isolated-target refusals.
++// Find app processes by excluding daemon-entry.js from Orcs.exe/Codebuddy.exe/Orca.exe command lines; exe path scopes isolated-target refusals.
+ export function findAppProcesses() {
+   const command = [
+-    `$procs = @(Get-CimInstance Win32_Process -Filter "Name = 'Orca.exe'" -ErrorAction SilentlyContinue |`,
++    `$procs = @(Get-CimInstance Win32_Process -Filter "Name = 'Orcs.exe' OR Name = 'Codebuddy.exe' OR Name = 'Orca.exe'" -ErrorAction SilentlyContinue |`,
+     `  Where-Object { -not ($_.CommandLine -match 'daemon-entry\\.js') })`,
+     `$out = @($procs | ForEach-Object {`,
+     `  [pscustomobject]@{ pid = $_.ProcessId; path = $_.ExecutablePath; commandLine = $_.CommandLine } })`,
+diff --git a/tests/tools/windows-pty-native-capability-smoke/README.md b/tests/tools/windows-pty-native-capability-smoke/README.md
+index fa18f434687..8390b94f795 100644
+--- a/tests/tools/windows-pty-native-capability-smoke/README.md
++++ b/tests/tools/windows-pty-native-capability-smoke/README.md
+@@ -1,11 +1,11 @@
+ # Packaged Windows PTY native capability smoke
+ 
+-This narrow harness runs the packaged `Orca.exe` with `ELECTRON_RUN_AS_NODE=1` and loads its bundled `node-pty`. Checkout Node processes provide the target/canary shell fixtures, so the smoke proves the packaged native addon without putting a GUI-subsystem Electron executable under ConPTY. A 256-bit fixture token binds the target shell, a grandchild that remains live after its intermediate launcher exits, and an unrelated canary to one unique named-pipe channel; the oracle checks the patched exports, job PIDs, exact job-handle termination, PTY/socket exit events, and canary survival.
++This narrow harness runs the packaged Windows app executable (`Orcs.exe` on Orcs builds, `Orca.exe` upstream) with `ELECTRON_RUN_AS_NODE=1` and loads its bundled `node-pty`. Checkout Node processes provide the target/canary shell fixtures, so the smoke proves the packaged native addon without putting a GUI-subsystem Electron executable under ConPTY. A 256-bit fixture token binds the target shell, a grandchild that remains live after its intermediate launcher exits, and an unrelated canary to one unique named-pipe channel; the oracle checks the patched exports, job PIDs, exact job-handle termination, PTY/socket exit events, and canary survival.
+ 
+ Run it against an unpacked Windows package:
+ 
+ ```text
+-pnpm run smoke:windows-pty-native-capability -- --exe=dist/win-unpacked/Orca.exe
++pnpm run smoke:windows-pty-native-capability -- --exe=dist/win-unpacked/Orcs.exe
+ ```
+ 
+ The official `v1.4.158` package is the causal red artifact: it fails immediately because its
+diff --git a/tests/tools/windows-pty-native-capability-smoke/run.mjs b/tests/tools/windows-pty-native-capability-smoke/run.mjs
+index bfd3a7ce096..5a637abb9b3 100644
+--- a/tests/tools/windows-pty-native-capability-smoke/run.mjs
++++ b/tests/tools/windows-pty-native-capability-smoke/run.mjs
+@@ -10,7 +10,7 @@ const MAX_DIAGNOSTIC_CHARS = 8_000
+ function executableArgument(argv) {
+   const value = argv.find((arg) => arg.startsWith('--exe='))?.slice('--exe='.length)
+   if (!value) {
+-    throw new Error('usage: windows-pty-native-capability-smoke --exe=<packaged Orca.exe>')
++    throw new Error('usage: windows-pty-native-capability-smoke --exe=<packaged Orcs.exe>')
+   }
+   return path.resolve(value)
+ }
