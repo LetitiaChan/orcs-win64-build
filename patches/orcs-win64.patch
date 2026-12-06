@@ -208,6 +208,35 @@ index 2899843bd74..7857dc62aae 100644
        })
      })
    }
+diff --git a/config/scripts/native-build/windows/capture-windows-native-environment.cmd b/config/scripts/native-build/windows/capture-windows-native-environment.cmd
+index 52dab775b3f..c76a11afb85 100644
+--- a/config/scripts/native-build/windows/capture-windows-native-environment.cmd
++++ b/config/scripts/native-build/windows/capture-windows-native-environment.cmd
+@@ -1,5 +1,8 @@
+ @echo off
+ chcp 65001 >nul
++rem VsDevCmd reads its version by running vswhere.exe from the current directory, which this
++rem security setting disables; scoped to this child so the parent environment keeps the guard.
++set "NoDefaultCurrentDirectoryInExePath="
+ call "%ORCA_WINDOWS_VSDEVCMD%" -no_logo -arch=%ORCA_WINDOWS_NATIVE_ARCH% -host_arch=%ORCA_WINDOWS_NATIVE_ARCH%
+ if errorlevel 1 exit /b 1
+ echo ORCA_WINDOWS_NATIVE_ENVIRONMENT
+diff --git a/config/scripts/native-build/windows/initialize-windows-native-toolchain.mjs b/config/scripts/native-build/windows/initialize-windows-native-toolchain.mjs
+index 0425d0d08b1..15ef833f72c 100644
+--- a/config/scripts/native-build/windows/initialize-windows-native-toolchain.mjs
++++ b/config/scripts/native-build/windows/initialize-windows-native-toolchain.mjs
+@@ -31,8 +31,10 @@ export function parseWindowsCompilerEnvironment(output, arch) {
+   if (!value('VCINSTALLDIR') || !value('VSCMD_VER') || !value('WindowsSDKVersion')) {
+     throw new Error('Developer environment lacks the compiler or Windows SDK')
+   }
++  // VsDevCmd reports a bare major.minor when its vswhere lookup fails; VCINSTALLDIR and the SDK
++  // path still prove the toolchain resolved, so only reject a version that is not numeric.
+   if (
+-    !/^\d+\.\d+\./.test(value('VSCMD_VER')) ||
++    !/^\d+\.\d+/.test(value('VSCMD_VER')) ||
+     !/^\d+\.\d+\.\d+\.\d+\\?$/.test(value('WindowsSDKVersion'))
+   ) {
+     throw new Error('Developer environment has an invalid compiler or Windows SDK version')
 diff --git a/config/scripts/native-build/windows/windows-rust-executable-build.mjs b/config/scripts/native-build/windows/windows-rust-executable-build.mjs
 index 6bcb5d1e8ef..557d515c435 100644
 --- a/config/scripts/native-build/windows/windows-rust-executable-build.mjs
@@ -45550,6 +45579,28 @@ index 79a0b7644f5..947e543a029 100644
 +    <path d="M 520 376 L 479 438 L 477 446 L 471 450 L 442 496 L 435 502 L 407 506 L 388 554 L 432 592 L 495 542 Z"/>
    </g>
  </svg>
+diff --git a/src/main/claude-accounts/profiles/routing/claude-profile-installed-router.ts b/src/main/claude-accounts/profiles/routing/claude-profile-installed-router.ts
+index 27dd4db9c94..dc3cc704efb 100644
+--- a/src/main/claude-accounts/profiles/routing/claude-profile-installed-router.ts
++++ b/src/main/claude-accounts/profiles/routing/claude-profile-installed-router.ts
+@@ -42,7 +42,16 @@ export function withClaudeProfileTerminalEnv<Env extends Record<string, string>
+   target: ClaudeAccountSelectionTarget
+ ): Env | Record<string, string> {
+   const profileEnv = installed?.terminalEnv(target)
+-  return profileEnv ? { ...env, ...profileEnv } : env
++  if (!profileEnv) {
++    return env
++  }
++  // A home this pane already pins (a resumed transcript, the user's own setting) outranks account routing.
++  const explicitHome = env?.CLAUDE_CONFIG_DIR?.trim()
++  const merged = { ...env, ...profileEnv }
++  if (explicitHome) {
++    merged.CLAUDE_CONFIG_DIR = explicitHome
++  }
++  return merged
+ }
+ 
+ /** The user's CLAUDE_CONFIG_DIR from the login shell, folders Orca saw Claude use, and account homes. */
 diff --git a/src/main/cli/installation/cli-install-location.ts b/src/main/cli/installation/cli-install-location.ts
 index a9ddf6b191b..f1aa3275294 100644
 --- a/src/main/cli/installation/cli-install-location.ts
@@ -45632,10 +45683,10 @@ index ccb97c7f643..1412f1fbfcc 100644
    const servedAppImage = environment[ORCA_SERVE_APPIMAGE_ENV]
    return [
 diff --git a/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts b/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
-index 9bb7f84dfef..38fb1c3e3cd 100644
+index 417cd24abc1..b271ad14863 100644
 --- a/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
 +++ b/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
-@@ -304,13 +304,13 @@ export class LoadedCohortMigrationOperations {
+@@ -296,13 +296,13 @@ export class LoadedCohortMigrationOperations {
          telemetry: {
            ...existing,
            existedBeforeTelemetryRelease: resolvedExistedBefore,
@@ -46562,12 +46613,12 @@ index d1be0d21d80..8f73fa509d0 100644
    }
    mainI18n.on('languageChanged', updateTitle)
 diff --git a/src/renderer/src/app-shell/updates/updater-message-copy.ts b/src/renderer/src/app-shell/updates/updater-message-copy.ts
-index b895cd9fe60..fff1aa42e5d 100644
+index 09919a308c0..58d0b28c6e0 100644
 --- a/src/renderer/src/app-shell/updates/updater-message-copy.ts
 +++ b/src/renderer/src/app-shell/updates/updater-message-copy.ts
-@@ -49,6 +49,18 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
-       'updates.failure.daemonProtocolDowngrade',
-       UPDATER_FAILURE_COPY.daemonProtocolDowngrade
+@@ -44,6 +44,18 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
+       'updates.failure.updateServerUnreachable',
+       UPDATER_FAILURE_COPY.updateServerUnreachable
      ),
 +  updateApiRateLimited: () =>
 +    translate('updates.failure.updateApiRateLimited', UPDATER_FAILURE_COPY.updateApiRateLimited),
@@ -46584,6 +46635,1212 @@ index b895cd9fe60..fff1aa42e5d 100644
    channelUnsupportedPlatform: (param) => {
      const channel = param('channel')
      return channel === null
+diff --git a/src/renderer/src/components/browser-pane/workspace-doc/doc-preview-document-actions.ts b/src/renderer/src/components/browser-pane/workspace-doc/doc-preview-document-actions.ts
+index 37dbe3a065c..5828a6fdac7 100644
+--- a/src/renderer/src/components/browser-pane/workspace-doc/doc-preview-document-actions.ts
++++ b/src/renderer/src/components/browser-pane/workspace-doc/doc-preview-document-actions.ts
+@@ -1,16 +1,7 @@
+-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+-import { toast } from 'sonner'
+-import { translate } from '@/i18n/i18n'
+-import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
+-import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
+-import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
+ import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+-import {
+-  buildWorkspaceFileContextForFile,
+-  canClientOsOpenWorkspaceFile
+-} from '@/runtime/files/workspace-file-host-routing'
+ import { useAppStore } from '@/store'
+-import { downloadAndOpenRemoteTerminalFile } from '@/components/terminal-pane/links/files/terminal-remote-file-download-open'
++
++export { openWorkspaceFileExternally as openDocPreviewExternally } from '@/lib/files/os-open/open-workspace-file-externally'
+ 
+ export type DocPreviewDocument = {
+   filePath: string
+@@ -34,48 +25,3 @@ export function openDocPreviewSource(document: DocPreviewDocument): void {
+     mode: 'edit'
+   })
+ }
+-
+-/** Download remote documents before asking the client OS to open them. */
+-export function openDocPreviewExternally(document: DocPreviewDocument): void {
+-  const state = useAppStore.getState()
+-  const worktreeRoot = state.getKnownWorktreeById(document.worktreeId)?.path ?? null
+-  // Resolve per-file ownership: folder workspaces may span hosts, and unresolved workspace ownership could open a same-named local file.
+-  const connectionId = getConnectionIdForFileFromState(
+-    state,
+-    document.worktreeId,
+-    document.filePath
+-  )
+-  // Resolve the owner used by the grant; restored tabs may still carry null from before ownership was known.
+-  const runtimeEnvironmentId =
+-    runtimeEnvironmentIdOrLocalUnlessTwin(state, document.worktreeId) ??
+-    document.runtimeEnvironmentId
+-  const fileContext = buildWorkspaceFileContextForFile(
+-    document.worktreeId,
+-    worktreeRoot ?? '',
+-    document.filePath,
+-    runtimeEnvironmentId
+-  )
+-  // Prove local ownership before OS-open; the shared predicate alone treats unknown owners/roots and paths outside runtime roots as local.
+-  const ownedByThisMachine =
+-    connectionId === null &&
+-    runtimeEnvironmentId === null &&
+-    worktreeRoot !== null &&
+-    // Why: a twin reads as "no server", which is not proof this machine holds the file.
+-    !isTwinWorkspace(state, document.worktreeId)
+-  if (ownedByThisMachine && canClientOsOpenWorkspaceFile(fileContext)) {
+-    void window.api.shell.openFilePath(document.filePath, LOCAL_EXECUTION_HOST_ID)
+-    return
+-  }
+-  // Refuse unresolved ownership: the download fallback could otherwise read this machine’s unrelated same-named file after its remote owner disappears.
+-  if (connectionId == null && runtimeEnvironmentId === null) {
+-    toast.error(
+-      translate(
+-        'auto.components.editor.HtmlDocPreview.openExternallyUnknownHostError',
+-        "Can't open '{{value0}}': the host that owns it is no longer known.",
+-        { value0: document.relativePath }
+-      )
+-    )
+-    return
+-  }
+-  void downloadAndOpenRemoteTerminalFile(fileContext, document.filePath)
+-}
+diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork.ts b/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork.ts
+index e16eb0c6744..b38372c0404 100644
+--- a/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork.ts
++++ b/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork.ts
+@@ -10,20 +10,22 @@ import { isResumableTuiAgent } from '../../../../../../shared/agent-session/life
+ import '@/lib/agent-session/resume/history/ai-vault-resume-command'
+ import { getAiVaultAgentProviderSession } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
+ 
+-/** Offer a CLI copy only for native-owned sessions with a chat copy route or buildable CLI command (Pi needs a file). */
++/** A CLI row forks only through the CLI's own fork argv; a chat additionally forks through its adapter's copy. */
+ export function aiVaultSessionCliForkWorktreeId(
+   session: Pick<AiVaultSession, 'agent' | 'sessionId' | 'filePath' | 'structuredSession'>,
+   resume: { worktreeId: string | null | undefined; disabled: boolean }
+ ): string | null {
+-  if (!session.structuredSession || resume.disabled || !resume.worktreeId) {
++  if (resume.disabled || !resume.worktreeId) {
+     return null
+   }
+   const providerSession = getAiVaultAgentProviderSession(session)
+-  return providerSession &&
+-    isResumableTuiAgent(session.agent) &&
+-    (agentForksThroughChat(session.agent) || getAgentForkArgv(session.agent, providerSession))
+-    ? resume.worktreeId
+-    : null
++  if (!providerSession || !isResumableTuiAgent(session.agent)) {
++    return null
++  }
++  const forks =
++    Boolean(getAgentForkArgv(session.agent, providerSession)) ||
++    Boolean(session.structuredSession && agentForksThroughChat(session.agent))
++  return forks ? resume.worktreeId : null
+ }
+ 
+ /** Older host guards reject forks as second writers; ask for an update on that refusal. */
+diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-actions.ts b/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-actions.ts
+index 8833d3524d6..ed76730e0b8 100644
+--- a/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-actions.ts
++++ b/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-actions.ts
+@@ -35,6 +35,8 @@ import { createNonSecureContextUuid } from '../../../../../../shared/identifiers
+ import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
+ import { resumeAiVaultSessionInNewChat } from './ai-vault-session-resume-in-chat-launch'
+ import { resolveAiVaultTargetWorkspacePath } from './ai-vault-session-launch-target'
++import { aiVaultForkSplitTarget } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
++import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
+ import type {
+   AiVaultResumeCommandSession,
+   AiVaultResumeStartup
+@@ -113,7 +115,8 @@ export function useAiVaultSessionLaunchActions({
+       session: AiVaultSession,
+       targetWorktreeId: string | undefined,
+       prepareStartup: (worktreeId: string) => Promise<AiVaultResumeStartup>,
+-      describeFailure: (message: string) => string = (message) => message
++      describeFailure: (message: string) => string = (message) => message,
++      placement: AiVaultTerminalForkPlacement = 'new-tab'
+     ): void => {
+       const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
+         sessionFilePath: session.filePath,
+@@ -125,10 +128,21 @@ export function useAiVaultSessionLaunchActions({
+       if (!targetId) {
+         return
+       }
++      const split = aiVaultForkSplitTarget(targetId.worktreeId, placement)
+       void prepareStartup(targetId.worktreeId)
+         .then((startup) =>
+           launchAiVaultSessionAndReveal(
+-            { agent: session.agent, worktreeId: targetId.worktreeId, ...startup },
++            {
++              agent: session.agent,
++              worktreeId: targetId.worktreeId,
++              ...startup,
++              ...(split
++                ? {
++                    targetGroupId: split.targetGroupId,
++                    splitDirection: split.splitDirection
++                  }
++                : {})
++            },
+             describeFailure
+           )
+         )
+@@ -160,7 +174,11 @@ export function useAiVaultSessionLaunchActions({
+ 
+   // Native chat keeps the conversation it owns; the terminal gets a copy (see the fork builder).
+   const handleResumeInNewCli = useCallback(
+-    (session: AiVaultSession, targetWorktreeId: string): void => {
++    (
++      session: AiVaultSession,
++      targetWorktreeId: string,
++      placement: AiVaultTerminalForkPlacement = 'new-tab'
++    ): void => {
+       const prepareStartup = async (worktreeId: string): Promise<AiVaultResumeStartup> => {
+         const owner = captureAiVaultCliForkOwner(session.executionHostId)
+         const state = useAppStore.getState()
+@@ -189,7 +207,13 @@ export function useAiVaultSessionLaunchActions({
+         }
+         return startup
+       }
+-      launchInTerminal(session, targetWorktreeId, prepareStartup, describeAiVaultCliForkFailure)
++      launchInTerminal(
++        session,
++        targetWorktreeId,
++        prepareStartup,
++        describeAiVaultCliForkFailure,
++        placement
++      )
+     },
+     [launchInTerminal]
+   )
+diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultResumeInCliButton.tsx b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultResumeInCliButton.tsx
+new file mode 100644
+index 00000000000..5754237f1d2
+--- /dev/null
++++ b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultResumeInCliButton.tsx
+@@ -0,0 +1,62 @@
++import { SquareTerminal } from 'lucide-react'
++import {
++  DropdownMenu,
++  DropdownMenuContent,
++  DropdownMenuItem,
++  DropdownMenuTrigger
++} from '@/components/ui/dropdown-menu'
++import { Button } from '@/components/ui/button'
++import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
++import { useTranslate } from '@/i18n/use-translate'
++import { ResumeInNewCliTooltipText } from '../session-actions/ai-vault-session-cli-fork-copy'
++import {
++  AI_VAULT_TERMINAL_FORK_PLACEMENTS,
++  type AiVaultTerminalForkPlacement
++} from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
++
++/** Its own menu: a CLI fork opens in a new tab or split beside the row's terminal target. */
++export function ResumeInNewCliButton({
++  onResume
++}: {
++  onResume: (event: Event, placement: AiVaultTerminalForkPlacement) => void
++}): React.JSX.Element {
++  const t = useTranslate()
++  return (
++    <DropdownMenu>
++      <Tooltip>
++        <TooltipTrigger asChild>
++          <DropdownMenuTrigger asChild>
++            <Button
++              type="button"
++              variant="secondary"
++              size="xs"
++              draggable={false}
++              onClick={(event) => event.stopPropagation()}
++              className="h-7 shrink-0 px-2.5 text-[11px]"
++            >
++              <SquareTerminal className="size-3.5" />
++              {t(
++                'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewCli',
++                'Resume in New Terminal'
++              )}
++            </Button>
++          </DropdownMenuTrigger>
++        </TooltipTrigger>
++        <TooltipContent side="top" sideOffset={4}>
++          <ResumeInNewCliTooltipText />
++        </TooltipContent>
++      </Tooltip>
++      <DropdownMenuContent align="start">
++        {AI_VAULT_TERMINAL_FORK_PLACEMENTS.map((placement) => (
++          <DropdownMenuItem key={placement} onSelect={(event) => onResume(event, placement)}>
++            {placement === 'split-right'
++              ? t('components.aiVaultSessionRow.resumeInNewCliSplitRight', 'Split right')
++              : placement === 'split-down'
++                ? t('components.aiVaultSessionRow.resumeInNewCliSplitDown', 'Split down')
++                : t('components.aiVaultSessionRow.resumeInNewCliNewTab', 'New tab')}
++          </DropdownMenuItem>
++        ))}
++      </DropdownMenuContent>
++    </DropdownMenu>
++  )
++}
+diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionActionMenuItems.tsx b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionActionMenuItems.tsx
+index 671b7dc3735..4fec069da01 100644
+--- a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionActionMenuItems.tsx
++++ b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionActionMenuItems.tsx
+@@ -14,6 +14,7 @@ import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
+ import { useTranslate } from '@/i18n/use-translate'
+ import { AiVaultSessionSurfaceSwitchMenuItems } from './AiVaultSessionSurfaceSwitchMenuItems'
+ import { isAiVaultFolderWorkspaceId } from './ai-vault-session-worktree-affordances'
++import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
+ 
+ export function SessionActionMenuItems({
+   menuKind = 'dropdown',
+@@ -45,8 +46,8 @@ export function SessionActionMenuItems({
+   onResume: () => void
+   onContinueInNewSession?: () => void
+   onResumeInNewChat?: () => void
+-  // Offered only on rows native chat owns, where it forks: see ai-vault-session-cli-fork.
+-  onResumeInNewCli?: () => void
++  // Offered where a CLI can fork the conversation into a copy: see ai-vault-session-cli-fork.
++  onResumeInNewCli?: (event: Event, placement: AiVaultTerminalForkPlacement) => void
+   onJumpToOriginalPane?: () => void
+   showJumpToWorktree: boolean
+   jumpWorkspaceId?: string | null
+diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionDetails.tsx b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionDetails.tsx
+index 7239f4881ae..9b672af7839 100644
+--- a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionDetails.tsx
++++ b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionDetails.tsx
+@@ -1,15 +1,7 @@
+ import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+ 
+ import type React from 'react'
+-import {
+-  FileJson,
+-  Folder,
+-  FolderGit2,
+-  MessageSquare,
+-  MessageSquarePlus,
+-  Play,
+-  SquareTerminal
+-} from 'lucide-react'
++import { FileJson, Folder, FolderGit2, MessageSquare, MessageSquarePlus, Play } from 'lucide-react'
+ import { Button } from '@/components/ui/button'
+ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+ import { cn } from '@/lib/class-names'
+@@ -27,7 +19,6 @@ import {
+ } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
+ import { useTranslate, type Translate } from '@/i18n/use-translate'
+ import { FirstPromptCard } from './ai-vault-first-prompt-card'
+-import { ResumeInNewCliTooltipText } from '../session-actions/ai-vault-session-cli-fork-copy'
+ import {
+   sessionDetailConversationTurns,
+   sessionPromptPreview
+@@ -41,6 +32,7 @@ import { useAiVaultSessionAccount } from '../accounts/ai-vault-session-account'
+ import { SessionAccountSection } from '../accounts/AiVaultSessionAccount'
+ import { SessionReceiptSection } from './AiVaultSessionReceiptSection'
+ import { ResumeInNewChatButton } from './AiVaultResumeInNewChatButton'
++import { ResumeInNewCliButton } from './AiVaultResumeInCliButton'
+ import './ai-vault-session-worktree'
+ import {
+   aiVaultResumeInSessionWorkspaceLabel,
+@@ -54,6 +46,7 @@ import {
+   aiVaultWorktreeCompactPath,
+   type AiVaultSessionWorktreeInfo
+ } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
++import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
+ 
+ export function SessionInlineDetails({
+   id,
+@@ -83,7 +76,7 @@ export function SessionInlineDetails({
+   subagentResume?: AiVaultSubagentResumeActions | null
+   onContinueInNewSession?: () => void
+   onResumeInNewChat?: () => void
+-  onResumeInNewCli?: () => void
++  onResumeInNewCli?: (event: Event, placement: AiVaultTerminalForkPlacement) => void
+   onOpenLog?: () => void
+   /** Hides the action bar; the details stay. */
+   actionsHidden?: boolean
+@@ -180,32 +173,7 @@ export function SessionInlineDetails({
+             </Button>
+           ) : null}
+           {chatFirst ? null : resumeInNewChatButton}
+-          {onResumeInNewCli ? (
+-            <Tooltip>
+-              <TooltipTrigger asChild>
+-                <Button
+-                  type="button"
+-                  variant="secondary"
+-                  size="xs"
+-                  draggable={false}
+-                  onClick={(event) => {
+-                    event.stopPropagation()
+-                    onResumeInNewCli()
+-                  }}
+-                  className="h-7 shrink-0 px-2.5 text-[11px]"
+-                >
+-                  <SquareTerminal className="size-3.5" />
+-                  {t(
+-                    'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewCli',
+-                    'Resume in New Terminal'
+-                  )}
+-                </Button>
+-              </TooltipTrigger>
+-              <TooltipContent side="top" sideOffset={4}>
+-                <ResumeInNewCliTooltipText />
+-              </TooltipContent>
+-            </Tooltip>
+-          ) : null}
++          {onResumeInNewCli ? <ResumeInNewCliButton onResume={onResumeInNewCli} /> : null}
+           {onContinueInNewSession ? (
+             <Button
+               type="button"
+diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionRow.tsx b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionRow.tsx
+index dca0ef0b2cc..ce3cffb03b5 100644
+--- a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionRow.tsx
++++ b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionRow.tsx
+@@ -39,6 +39,7 @@ import { AiVaultSearchEvidence } from '../search/AiVaultSearchEvidence'
+ import { useAiVaultSessionDisplayTitle } from './use-ai-vault-session-display-title'
+ import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
+ import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
++import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
+ 
+ export function VaultSessionRow({
+   session,
+@@ -93,7 +94,7 @@ export function VaultSessionRow({
+   onResume: () => void
+   onContinueInNewSession?: () => void
+   onResumeInNewChat?: () => void
+-  onResumeInNewCli?: () => void
++  onResumeInNewCli?: (event: Event, placement: AiVaultTerminalForkPlacement) => void
+   resumeLabel: string
+   resumeActions: AiVaultSessionResumeActions
+   onResumeInWorktree: () => void
+diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionSurfaceSwitchMenuItems.tsx b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionSurfaceSwitchMenuItems.tsx
+index a1cce90148d..46ab2af4ad3 100644
+--- a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionSurfaceSwitchMenuItems.tsx
++++ b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionSurfaceSwitchMenuItems.tsx
+@@ -1,12 +1,30 @@
+-import { MessagesSquare, SquareTerminal } from 'lucide-react'
+-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+-import { ContextMenuItem } from '@/components/ui/context-menu'
++import {
++  MessagesSquare,
++  PanelBottomClose,
++  PanelRightClose,
++  SquareTerminal,
++  Plus
++} from 'lucide-react'
++import {
++  DropdownMenuItem,
++  DropdownMenuSub,
++  DropdownMenuSubContent,
++  DropdownMenuSubTrigger
++} from '@/components/ui/dropdown-menu'
++import {
++  ContextMenuItem,
++  ContextMenuSub,
++  ContextMenuSubContent,
++  ContextMenuSubTrigger
++} from '@/components/ui/context-menu'
+ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+ import { useTranslate } from '@/i18n/use-translate'
+ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+ import { ResumeInNewCliTooltipText } from '../session-actions/ai-vault-session-cli-fork-copy'
++import { AI_VAULT_TERMINAL_FORK_PLACEMENTS } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
++import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
+ 
+-/** History opens a new tab; active-tab controls switch surfaces. */
++/** History opens a new tab; active-tab controls switch surfaces. A CLI fork can open in a new tab or split one. */
+ export function AiVaultSessionSurfaceSwitchMenuItems({
+   action,
+   menuKind,
+@@ -14,18 +32,60 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
+   chatPending,
+   onResumeInNewChat,
+   onResumeInNewCli,
+-  cliPending = false
++  cliPending = false,
++  showCliTooltip = true
+ }: {
+   action: 'resume' | 'switch'
+   menuKind: 'dropdown' | 'context'
+   tooltipSide: 'left' | 'right'
+   chatPending?: boolean
+   onResumeInNewChat?: (event: Event) => void
+-  onResumeInNewCli?: (event: Event) => void
++  onResumeInNewCli?: (event: Event, placement: AiVaultTerminalForkPlacement) => void
+   cliPending?: boolean
++  /** Off where no chat owns the conversation, so the tooltip's "this chat stays unchanged" would mislead. */
++  showCliTooltip?: boolean
+ }): React.JSX.Element {
+   const t = useTranslate()
+   const Item = menuKind === 'context' ? ContextMenuItem : DropdownMenuItem
++  const Sub = menuKind === 'context' ? ContextMenuSub : DropdownMenuSub
++  const SubTrigger = menuKind === 'context' ? ContextMenuSubTrigger : DropdownMenuSubTrigger
++  const SubContent = menuKind === 'context' ? ContextMenuSubContent : DropdownMenuSubContent
++  const placementLabel = (placement: AiVaultTerminalForkPlacement): string => {
++    if (placement === 'split-right') {
++      return t('components.aiVaultSessionRow.resumeInNewCliSplitRight', 'Split right')
++    }
++    if (placement === 'split-down') {
++      return t('components.aiVaultSessionRow.resumeInNewCliSplitDown', 'Split down')
++    }
++    return t('components.aiVaultSessionRow.resumeInNewCliNewTab', 'New tab')
++  }
++  const placementIcon = (placement: AiVaultTerminalForkPlacement): React.JSX.Element => {
++    if (placement === 'split-right') {
++      return <PanelRightClose className="size-3.5" />
++    }
++    if (placement === 'split-down') {
++      return <PanelBottomClose className="size-3.5" />
++    }
++    return <Plus className="size-3.5" />
++  }
++  const cliTrigger = (
++    <SubTrigger disabled={cliPending} aria-busy={cliPending || undefined}>
++      {cliPending ? (
++        <LoadingSpinner className="size-3.5" />
++      ) : (
++        <SquareTerminal className="size-3.5" />
++      )}
++      {action === 'resume'
++        ? t(
++            'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewCli',
++            'Resume in New Terminal'
++          )
++        : t(
++            'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
++            'Continue in terminal'
++          )}
++    </SubTrigger>
++  )
+   return (
+     <>
+       {onResumeInNewChat ? (
+@@ -44,29 +104,26 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
+         </Item>
+       ) : null}
+       {onResumeInNewCli ? (
+-        <Tooltip>
+-          <TooltipTrigger asChild>
+-            <Item onSelect={onResumeInNewCli} disabled={cliPending} aria-busy={cliPending}>
+-              {cliPending ? (
+-                <LoadingSpinner className="size-3.5" />
+-              ) : (
+-                <SquareTerminal className="size-3.5" />
+-              )}
+-              {action === 'resume'
+-                ? t(
+-                    'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewCli',
+-                    'Resume in New Terminal'
+-                  )
+-                : t(
+-                    'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
+-                    'Continue in terminal'
+-                  )}
+-            </Item>
+-          </TooltipTrigger>
+-          <TooltipContent side={tooltipSide} sideOffset={8}>
+-            <ResumeInNewCliTooltipText />
+-          </TooltipContent>
+-        </Tooltip>
++        <Sub>
++          {showCliTooltip ? (
++            <Tooltip>
++              <TooltipTrigger asChild>{cliTrigger}</TooltipTrigger>
++              <TooltipContent side={tooltipSide} sideOffset={8}>
++                <ResumeInNewCliTooltipText />
++              </TooltipContent>
++            </Tooltip>
++          ) : (
++            cliTrigger
++          )}
++          <SubContent className="min-w-[10rem]">
++            {AI_VAULT_TERMINAL_FORK_PLACEMENTS.map((placement) => (
++              <Item key={placement} onSelect={(event) => onResumeInNewCli(event, placement)}>
++                {placementIcon(placement)}
++                {placementLabel(placement)}
++              </Item>
++            ))}
++          </SubContent>
++        </Sub>
+       ) : null}
+     </>
+   )
+diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionVirtualList.tsx b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionVirtualList.tsx
+index 4aa259ddb40..cbd33002448 100644
+--- a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionVirtualList.tsx
++++ b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionVirtualList.tsx
+@@ -124,7 +124,7 @@ export function AiVaultSessionVirtualList({
+   onResume: (session: AiVaultSession, worktreeId: string) => void
+   onContinueInNewSession: (session: AiVaultSession, worktreeId: string) => void
+   onResumeInNewChat: (session: AiVaultSession, worktreeId: string) => void
+-  onResumeInNewCli: (session: AiVaultSession, worktreeId: string) => void
++  onResumeInNewCli: Parameters<typeof AiVaultVirtualRow>[0]['onResumeInNewCli']
+   onCopyResume: (session: AiVaultSession, worktreeId?: string | null) => void
+   onCopyId: (session: AiVaultSession) => void
+   onCopyPath: (session: AiVaultSession) => void
+diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultVirtualRow.tsx b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultVirtualRow.tsx
+index 931df5406c1..d1a941d81da 100644
+--- a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultVirtualRow.tsx
++++ b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultVirtualRow.tsx
+@@ -37,6 +37,7 @@ import {
+   hasAiVaultSearchHitPath
+ } from '../search/ai-vault-search-session'
+ import { useTranslate } from '@/i18n/use-translate'
++import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
+ 
+ export type AiVaultListRow =
+   | { type: 'group'; group: AiVaultSessionGroup }
+@@ -66,7 +67,11 @@ type AiVaultVirtualRowProps = {
+   onResume: (session: AiVaultSession, worktreeId: string) => void
+   onContinueInNewSession: (session: AiVaultSession, worktreeId: string) => void
+   onResumeInNewChat: (session: AiVaultSession, worktreeId: string) => void
+-  onResumeInNewCli: (session: AiVaultSession, worktreeId: string) => void
++  onResumeInNewCli: (
++    session: AiVaultSession,
++    worktreeId: string,
++    placement: AiVaultTerminalForkPlacement
++  ) => void
+   onCopyResume: (session: AiVaultSession, worktreeId?: string | null) => void
+   onCopyId: (session: AiVaultSession) => void
+   onCopyPath: (session: AiVaultSession) => void
+@@ -278,7 +283,8 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
+           }
+           onResumeInNewCli={
+             resumeInNewCliWorktreeId
+-              ? () => onResumeInNewCli(row.session, resumeInNewCliWorktreeId)
++              ? (_event, placement) =>
++                  onResumeInNewCli(row.session, resumeInNewCliWorktreeId, placement)
+               : undefined
+           }
+           onResumeInWorktree={() => {
+diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-list/SessionRowTrailingActions.tsx b/src/renderer/src/components/right-sidebar/ai-vault/session-list/SessionRowTrailingActions.tsx
+index ad757fbd5cc..583941a9ab0 100644
+--- a/src/renderer/src/components/right-sidebar/ai-vault/session-list/SessionRowTrailingActions.tsx
++++ b/src/renderer/src/components/right-sidebar/ai-vault/session-list/SessionRowTrailingActions.tsx
+@@ -25,6 +25,7 @@ import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
+ import './ai-vault-session-worktree'
+ import { aiVaultWorktreeJumpTooltip } from './ai-vault-session-worktree-affordances'
+ import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
++import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
+ 
+ // Collapse hover actions so the prompt keeps full width until hover/focus; touch actions stay visible.
+ const HOVER_ACTION_GROUP_BASE = 'flex items-center gap-1 transition-[max-width,margin,opacity]'
+@@ -81,7 +82,7 @@ export function SessionRowTrailingActions({
+   onContinueInNewSession?: () => void
+   /** Passed through to the overflow menu only; the resting row keeps its two-icon budget. */
+   onResumeInNewChat?: () => void
+-  onResumeInNewCli?: () => void
++  onResumeInNewCli?: (event: Event, placement: AiVaultTerminalForkPlacement) => void
+   onCopyResume?: () => void
+   onCopyId: () => void
+   onCopyPath?: () => void
+diff --git a/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-action-visibility.ts b/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-action-visibility.ts
+index 69704dbb221..0c6696615a2 100644
+--- a/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-action-visibility.ts
++++ b/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-action-visibility.ts
+@@ -17,17 +17,22 @@ export function shouldShowViewFileAction(node: TreeNode): boolean {
+   return !node.isDirectory
+ }
+ 
++export function shouldShowOpenInDefaultBrowserAction(node: TreeNode): boolean {
++  // A browser tab has no file system to hand the client OS.
++  return !node.isDirectory && !isWebClient()
++}
++
+ export function shouldShowRemoteDownloadAction(
+   node: TreeNode,
+   connectionId?: string | null,
+   runtimeDownloadContext?: RuntimeFileOperationArgs | null
+ ): boolean {
+   // Native save dialogs require desktop; no host serves a recursive folder transfer.
+-  return (
+-    !node.isDirectory &&
+-    Boolean(connectionId || runtimeDownloadContext) &&
+-    (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ !== true
+-  )
++  return !node.isDirectory && Boolean(connectionId || runtimeDownloadContext) && !isWebClient()
++}
++
++function isWebClient(): boolean {
++  return (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ === true
+ }
+ 
+ export function shouldShowCopyFileAction(
+diff --git a/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.tsx b/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.tsx
+index b6c161d3960..e7de7bdd183 100644
+--- a/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.tsx
++++ b/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.tsx
+@@ -1,6 +1,7 @@
+ import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
+ import React, { useCallback } from 'react'
+ import {
++  Compass,
+   Copy,
+   Download,
+   ExternalLink,
+@@ -42,11 +43,13 @@ import {
+   shouldShowCollapseFolderAction,
+   shouldShowCopyFileAction,
+   shouldShowFindInFolderAction,
++  shouldShowOpenInDefaultBrowserAction,
+   shouldShowOpenInTerminalAction,
+   shouldShowRemoteDownloadAction,
+   shouldShowViewFileAction
+ } from './file-explorer-row-action-visibility'
+ import { copyFileToOsClipboard, downloadRemoteFile } from './file-explorer-row-file-transfer'
++import { openWorkspaceFileExternally } from '@/lib/files/os-open/open-workspace-file-externally'
+ import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
+ 
+ const isMac = navigator.userAgent.includes('Mac')
+@@ -129,6 +132,16 @@ export function FileExplorerRowContextMenu({
+       toast.error(result.message)
+     }
+   }, [activeWorktreeId, node.path])
++  const handleOpenInDefaultBrowser = useCallback(() => {
++    if (!activeWorktreeId) {
++      return
++    }
++    openWorkspaceFileExternally({
++      filePath: node.path,
++      relativePath: fileExplorerNodeTabRelativePath(node),
++      worktreeId: activeWorktreeId
++    })
++  }, [activeWorktreeId, node])
+   const handleDownload = useCallback(() => {
+     // The runtime serves the bytes; a bare SSH connection id no longer has a route.
+     const downloadTarget = runtimeDownloadContext ?? connectionId
+@@ -216,6 +229,15 @@ export function FileExplorerRowContextMenu({
+           {t('auto.components.right.sidebar.FileExplorerRow.dd112c81d2', 'Open in Orca Browser')}
+         </ContextMenuItem>
+       )}
++      {activeWorktreeId && shouldShowOpenInDefaultBrowserAction(node) && (
++        <ContextMenuItem onSelect={handleOpenInDefaultBrowser}>
++          <Compass />
++          {t(
++            'auto.components.right.sidebar.FileExplorerRow.openInDefaultBrowser',
++            'Open in Default Browser'
++          )}
++        </ContextMenuItem>
++      )}
+       {!node.isDirectory && activeWorktreeId && detectLanguage(node.path) === 'markdown' && (
+         <ContextMenuItem
+           onSelect={() =>
+diff --git a/src/renderer/src/components/tab-bar/session-actions/CliChatResumeMenuItems.tsx b/src/renderer/src/components/tab-bar/session-actions/CliChatResumeMenuItems.tsx
+index d266414e544..0edc9edffe3 100644
+--- a/src/renderer/src/components/tab-bar/session-actions/CliChatResumeMenuItems.tsx
++++ b/src/renderer/src/components/tab-bar/session-actions/CliChatResumeMenuItems.tsx
+@@ -4,9 +4,13 @@ import { useAppStore } from '@/store/index'
+ import { ContextMenuSeparator } from '@/components/ui/context-menu'
+ import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+ import { AiVaultSessionSurfaceSwitchMenuItems } from '../../right-sidebar/ai-vault/session-list/AiVaultSessionSurfaceSwitchMenuItems'
++import { forkPaneSessionInCli } from '@/components/terminal-pane/session-fork/terminal-pane-cli-session-fork'
+ import { resolveCliChatResumeSource } from './cli-chat-resume-source'
+ import { runCliChatResume, useCliChatResumePending } from './cli-chat-resume-run'
++import { resolveTabCliForkPaneKey } from './tab-cli-session-fork-source'
+ 
++/** A CLI tab's surface moves. Each is gated on its own: a host that cannot resume into chat still
++ *  forks the conversation into a new terminal. */
+ export function CliChatResumeMenuItems({
+   tab,
+   leadingSeparator,
+@@ -16,27 +20,51 @@ export function CliChatResumeMenuItems({
+   leadingSeparator: boolean
+   onComplete?: () => void
+ }): React.JSX.Element | null {
+-  const [source] = useState(() =>
+-    resolveCliChatResumeSource(useAppStore.getState(), readRuntimeStatuses(), { tab })
+-  )
+-  const pending = useCliChatResumePending(source)
++  const [state] = useState(() => {
++    const store = useAppStore.getState()
++    return {
++      source: resolveCliChatResumeSource(store, readRuntimeStatuses(), { tab }),
++      forkPaneKey: resolveTabCliForkPaneKey(store, tab)
++    }
++  })
++  const pending = useCliChatResumePending(state.source)
+   // Radix disables pointer events on disabled items, so a tooltip-less "update" item would only confuse.
+-  if (!source || source.hostUpdateRequired) {
++  const chatSource = state.source?.hostUpdateRequired ? null : state.source
++  const forkPaneKey = state.forkPaneKey
++  if (!chatSource && !forkPaneKey) {
+     return null
+   }
+   return (
+     <>
+       {leadingSeparator ? <ContextMenuSeparator /> : null}
+-      <AiVaultSessionSurfaceSwitchMenuItems
+-        action="switch"
+-        menuKind="context"
+-        tooltipSide="right"
+-        chatPending={pending}
+-        onResumeInNewChat={(event) => {
+-          event.preventDefault()
+-          void runCliChatResume(source).finally(() => onComplete?.())
+-        }}
+-      />
++      {chatSource ? (
++        <AiVaultSessionSurfaceSwitchMenuItems
++          action="switch"
++          menuKind="context"
++          tooltipSide="right"
++          chatPending={pending}
++          onResumeInNewChat={(event) => {
++            event.preventDefault()
++            void runCliChatResume(chatSource).finally(() => onComplete?.())
++          }}
++        />
++      ) : null}
++      {forkPaneKey ? (
++        <AiVaultSessionSurfaceSwitchMenuItems
++          action="resume"
++          menuKind="context"
++          tooltipSide="right"
++          showCliTooltip={false}
++          onResumeInNewCli={(_event, placement) => {
++            void forkPaneSessionInCli({
++              paneKey: forkPaneKey,
++              tabId: tab.id,
++              worktreeId: tab.worktreeId,
++              placement
++            })
++          }}
++        />
++      ) : null}
+     </>
+   )
+ }
+diff --git a/src/renderer/src/components/tab-bar/session-actions/NativeChatCliForkMenuItems.tsx b/src/renderer/src/components/tab-bar/session-actions/NativeChatCliForkMenuItems.tsx
+index 9ce6cea1068..1d45bfb28f9 100644
+--- a/src/renderer/src/components/tab-bar/session-actions/NativeChatCliForkMenuItems.tsx
++++ b/src/renderer/src/components/tab-bar/session-actions/NativeChatCliForkMenuItems.tsx
+@@ -43,9 +43,9 @@ export function NativeChatCliForkMenuItems({
+         menuKind={menuKind}
+         tooltipSide="right"
+         cliPending={pending}
+-        onResumeInNewCli={(event) => {
++        onResumeInNewCli={(event, placement) => {
+           event.preventDefault()
+-          void runNativeChatCliFork({ subject: chat, tab, agent, onComplete })
++          void runNativeChatCliFork({ subject: chat, tab, agent, onComplete, placement })
+         }}
+       />
+     </>
+diff --git a/src/renderer/src/components/tab-bar/session-actions/native-chat-cli-fork-run.ts b/src/renderer/src/components/tab-bar/session-actions/native-chat-cli-fork-run.ts
+index 195d97e89f2..fc0247dc90a 100644
+--- a/src/renderer/src/components/tab-bar/session-actions/native-chat-cli-fork-run.ts
++++ b/src/renderer/src/components/tab-bar/session-actions/native-chat-cli-fork-run.ts
+@@ -32,6 +32,8 @@ import type { AppState } from '@/store/types'
+ import type { AiVaultAgent } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+ import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
++import { aiVaultForkSplitTarget } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
++import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
+ 
+ const pending = new Map<string, AbortController>()
+ const listeners = new Set<() => void>()
+@@ -124,6 +126,7 @@ export async function runNativeChatCliFork(args: {
+   tab: { id: string; worktreeId: string }
+   agent: AiVaultAgent
+   onComplete?: () => void
++  placement?: AiVaultTerminalForkPlacement
+ }): Promise<void> {
+   const { subject, tab } = args
+   const key = keyFor({ ...subject, executionHostScope: subject.request.executionHostScope })
+@@ -215,8 +218,24 @@ export async function runNativeChatCliFork(args: {
+       return
+     }
+     stop()
++    // Split beside the chat whose conversation the copy continues, not wherever focus lands next.
++    const sourceGroupId = useAppStore
++      .getState()
++      .unifiedTabsByWorktree[tab.worktreeId]?.find((item) => item.id === tab.id)?.groupId
++    const split = aiVaultForkSplitTarget(
++      subject.workspaceId,
++      args.placement ?? 'new-tab',
++      sourceGroupId
++    )
+     const terminalTabId = await launchAiVaultSessionAndReveal(
+-      { agent: target.agent, worktreeId: subject.workspaceId, ...startup },
++      {
++        agent: target.agent,
++        worktreeId: subject.workspaceId,
++        ...startup,
++        ...(split
++          ? { targetGroupId: split.targetGroupId, splitDirection: split.splitDirection }
++          : {})
++      },
+       describeAiVaultCliForkFailure
+     )
+     if (terminalTabId) {
+diff --git a/src/renderer/src/components/tab-bar/session-actions/tab-cli-session-fork-source.ts b/src/renderer/src/components/tab-bar/session-actions/tab-cli-session-fork-source.ts
+new file mode 100644
+index 00000000000..f55d631f6b7
+--- /dev/null
++++ b/src/renderer/src/components/tab-bar/session-actions/tab-cli-session-fork-source.ts
+@@ -0,0 +1,19 @@
++import { isAiVaultAgent } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
++import { collectAgentPaneConversations } from '@/lib/agent-session/identity/pane-agent-conversations'
++import { canForkPaneSessionInCli } from '@/components/terminal-pane/session-fork/terminal-pane-cli-session-fork'
++import type { AppState } from '@/store/types'
++import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
++
++/** The pane running the CLI conversation this tab shows, when that CLI can fork it into a copy. */
++export function resolveTabCliForkPaneKey(
++  state: AppState,
++  tab: Pick<TerminalTab, 'id' | 'worktreeId'>
++): string | null {
++  const conversation = collectAgentPaneConversations(state, isAiVaultAgent, {
++    runningAgentsOnly: true,
++    tab: { worktreeId: tab.worktreeId, tabId: tab.id }
++  }).find((candidate) => candidate.tabId === tab.id)
++  return conversation && canForkPaneSessionInCli(state, conversation.paneKey)
++    ? conversation.paneKey
++    : null
++}
+diff --git a/src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts b/src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts
+index 4915f0e5cd3..a84d730b6fa 100644
+--- a/src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts
++++ b/src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts
+@@ -22,6 +22,7 @@ import {
+ } from '../../tab-bar/session-actions/tab-session-history-switch'
+ import { resolveCliChatResumeSource } from '../../tab-bar/session-actions/cli-chat-resume-source'
+ import { runCliChatResume } from '../../tab-bar/session-actions/cli-chat-resume-run'
++import { canForkPaneSessionInCli } from '../session-fork/terminal-pane-cli-session-fork'
+ 
+ export function useTerminalPaneChatProjection({
+   applyNativeChatLeafRoute,
+@@ -145,7 +146,8 @@ export function useTerminalPaneChatProjection({
+     menuAgentSessionId,
+     menuAgentIdAvailable,
+     activePaneCanResumeInChat,
+-    contextMenuCanResumeInChat
++    contextMenuCanResumeInChat,
++    contextMenuCanForkCliSession
+   } = useAppStoreWithHostStatuses(
+     (state, statuses) => ({
+       menuAgentSessionId:
+@@ -158,6 +160,10 @@ export function useTerminalPaneChatProjection({
+         canPaneOfferAgentId(state, makePaneKey(tabId, contextMenuLeafId), () =>
+           canOwnerResolveSleepingAgentId(state, statuses, worktreeId)
+         ),
++      contextMenuCanForkCliSession:
++        contextMenu.open &&
++        contextMenuLeafId !== null &&
++        canForkPaneSessionInCli(state, makePaneKey(tabId, contextMenuLeafId)),
+       // Cheap stand-in for the tab menu's gate, on this pane's own conversation; the click looks it up.
+       activePaneCanResumeInChat:
+         !activePaneIsChatLeaf &&
+@@ -213,6 +219,7 @@ export function useTerminalPaneChatProjection({
+     resolveAgentForLeaf,
+     activePaneCanContinueInNewSession,
+     contextMenuCanContinueInNewSession,
++    contextMenuCanForkCliSession,
+     activePaneCanResumeInChat,
+     contextMenuCanToggleChat,
+     contextMenuIsChatView,
+diff --git a/src/renderer/src/components/terminal-pane/context-menu/TerminalContextMenu.tsx b/src/renderer/src/components/terminal-pane/context-menu/TerminalContextMenu.tsx
+index 7974cbb52b2..64f8318947b 100644
+--- a/src/renderer/src/components/terminal-pane/context-menu/TerminalContextMenu.tsx
++++ b/src/renderer/src/components/terminal-pane/context-menu/TerminalContextMenu.tsx
+@@ -42,6 +42,8 @@ import { TerminalQuickCommandsSubmenu } from '../quick-commands/TerminalQuickCom
+ import { AddToChatSubmenu } from '../../native-chat/selection-quotes/AddToChatMenu'
+ import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types'
+ import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCopyOrcaSessionIdMenuItem'
++import { PaneCliSessionForkMenuItems } from '../session-fork/PaneCliSessionForkMenuItems'
++import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
+ 
+ type TerminalContextMenuProps = {
+   open: boolean
+@@ -68,6 +70,8 @@ type TerminalContextMenuProps = {
+   canContinueAgentSessionInNewSession: boolean
+   onContinueAgentSessionInNewSession: () => void
+   onForkAgentSession: () => void
++  /** Set when this pane's live CLI conversation can fork into a copy; the submenu picks where it opens. */
++  onForkCliSession?: (placement: AiVaultTerminalForkPlacement) => void
+   /** True when this pane may switch between the terminal and native chat views.
+    *  Structured sessions are excluded — they have no terminal underneath. */
+   canToggleNativeChat: boolean
+@@ -175,6 +179,7 @@ function TerminalContextMenuItems({
+   canContinueAgentSessionInNewSession,
+   onContinueAgentSessionInNewSession,
+   onForkAgentSession,
++  onForkCliSession,
+   canToggleNativeChat,
+   isNativeChatView,
+   onToggleNativeChat,
+@@ -256,6 +261,7 @@ function TerminalContextMenuItems({
+       {canContinueAgentSessionInNewSession ? (
+         <AgentSessionContinuationMenuItem onSelect={onContinueAgentSessionInNewSession} />
+       ) : null}
++      {onForkCliSession ? <PaneCliSessionForkMenuItems onFork={onForkCliSession} /> : null}
+       <DropdownMenuItem onSelect={onForkAgentSession}>
+         <GitFork />
+         {t('auto.components.terminal.pane.TerminalContextMenu.8a7ddb8b8a', 'Fork Agent Session…')}
+diff --git a/src/renderer/src/components/terminal-pane/controller/TerminalPaneSurface.tsx b/src/renderer/src/components/terminal-pane/controller/TerminalPaneSurface.tsx
+index 528cc7f72a7..a98b8227890 100644
+--- a/src/renderer/src/components/terminal-pane/controller/TerminalPaneSurface.tsx
++++ b/src/renderer/src/components/terminal-pane/controller/TerminalPaneSurface.tsx
+@@ -26,6 +26,9 @@ import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/wo
+ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+ import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
+ import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
++import { forkPaneSessionInCli } from '../session-fork/terminal-pane-cli-session-fork'
++import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
++import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
+ import { useTranslate } from '@/i18n/use-translate'
+ 
+ const TerminalContextMenu = lazy(() => import('../context-menu/TerminalContextMenu'))
+@@ -49,6 +52,7 @@ export function TerminalPaneSurface({
+     contextMenu,
+     contextMenuCanContinueInNewSession,
+     contextMenuCanResumeInChat,
++    contextMenuCanForkCliSession,
+     contextMenuCanToggleChat,
+     contextMenuIsChatView,
+     cwd,
+@@ -124,6 +128,19 @@ export function TerminalPaneSurface({
+   if (contextMenu.open && !hasOpenedContextMenu) {
+     setHasOpenedContextMenu(true)
+   }
++  const menuPaneLeafId = contextMenu.menuPane?.leafId ?? null
++  // Read at the click: the fork splits against the pane the menu opened over.
++  const forkCliSession =
++    contextMenuCanForkCliSession && menuPaneLeafId
++      ? (placement: AiVaultTerminalForkPlacement): void => {
++          void forkPaneSessionInCli({
++            paneKey: makePaneKey(tabId, menuPaneLeafId),
++            tabId,
++            worktreeId,
++            placement
++          })
++        }
++      : undefined
+ 
+   return (
+     <>
+@@ -232,6 +249,7 @@ export function TerminalPaneSurface({
+             canContinueAgentSessionInNewSession={contextMenuCanContinueInNewSession}
+             onContinueAgentSessionInNewSession={contextMenu.onContinueAgentSessionInNewSession}
+             onForkAgentSession={() => void contextMenu.onForkAgentSession()}
++            onForkCliSession={forkCliSession}
+             canToggleNativeChat={contextMenuCanToggleChat}
+             isNativeChatView={contextMenuIsChatView}
+             onToggleNativeChat={handleContextMenuToggleNativeChat}
+diff --git a/src/renderer/src/components/terminal-pane/controller/use-terminal-pane-projection.ts b/src/renderer/src/components/terminal-pane/controller/use-terminal-pane-projection.ts
+index 100ce3c771c..bb685f71dd1 100644
+--- a/src/renderer/src/components/terminal-pane/controller/use-terminal-pane-projection.ts
++++ b/src/renderer/src/components/terminal-pane/controller/use-terminal-pane-projection.ts
+@@ -94,6 +94,7 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
+     resolveAgentForLeaf,
+     activePaneCanContinueInNewSession,
+     contextMenuCanContinueInNewSession,
++    contextMenuCanForkCliSession,
+     activePaneCanResumeInChat,
+     contextMenuCanToggleChat,
+     contextMenuIsChatView,
+@@ -149,6 +150,7 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
+     resolveAgentForLeaf,
+     activePaneCanContinueInNewSession,
+     contextMenuCanContinueInNewSession,
++    contextMenuCanForkCliSession,
+     activePaneCanResumeInChat,
+     contextMenuCanToggleChat,
+     contextMenuIsChatView,
+diff --git a/src/renderer/src/components/terminal-pane/session-fork/PaneCliSessionForkMenuItems.tsx b/src/renderer/src/components/terminal-pane/session-fork/PaneCliSessionForkMenuItems.tsx
+new file mode 100644
+index 00000000000..3f8c2047e93
+--- /dev/null
++++ b/src/renderer/src/components/terminal-pane/session-fork/PaneCliSessionForkMenuItems.tsx
+@@ -0,0 +1,19 @@
++import { AiVaultSessionSurfaceSwitchMenuItems } from '../../right-sidebar/ai-vault/session-list/AiVaultSessionSurfaceSwitchMenuItems'
++import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
++
++/** Forks the pane's own CLI conversation into a copy, so the running conversation is left alone. */
++export function PaneCliSessionForkMenuItems({
++  onFork
++}: {
++  onFork: (placement: AiVaultTerminalForkPlacement) => void
++}): React.JSX.Element {
++  return (
++    <AiVaultSessionSurfaceSwitchMenuItems
++      action="resume"
++      menuKind="dropdown"
++      tooltipSide="right"
++      showCliTooltip={false}
++      onResumeInNewCli={(_event, placement) => onFork(placement)}
++    />
++  )
++}
+diff --git a/src/renderer/src/components/terminal-pane/session-fork/terminal-pane-cli-session-fork.ts b/src/renderer/src/components/terminal-pane/session-fork/terminal-pane-cli-session-fork.ts
+new file mode 100644
+index 00000000000..ad7a94812a7
+--- /dev/null
++++ b/src/renderer/src/components/terminal-pane/session-fork/terminal-pane-cli-session-fork.ts
+@@ -0,0 +1,142 @@
++import { toast } from 'sonner'
++import { useAppStore } from '@/store/index'
++import { isAiVaultAgent } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
++import { isResumableTuiAgent } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
++import { getAgentForkArgv } from '../../../../../shared/agent-launch/startup/agent-resume-argv'
++import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
++import {
++  buildAiVaultCliForkStartupForWorktree,
++  captureAiVaultCliForkOwner,
++  readAiVaultCliForkLaunchSettings
++} from '@/lib/agent-session/resume/history/ai-vault-session-fork-startup'
++import { aiVaultSessionAfterResumePreparation } from '../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
++import { aiVaultForkSplitTarget } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
++import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
++import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
++import type { AiVaultResumeCommandSession } from '../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
++import { notifyAiVaultSessionPreparationFailure } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-feedback'
++import { describeAiVaultCliForkFailure } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork'
++import { translate } from '@/i18n/i18n'
++import type { AppState } from '@/store/types'
++
++/** A live pane whose CLI can fork its own conversation: `claude --fork-session`, `codex fork`, `grok`, `pi --fork`. */
++export function canForkPaneSessionInCli(
++  state: Pick<AppState, 'agentStatusByPaneKey' | 'paneForegroundAgentByPaneKey'>,
++  paneKey: string
++): boolean {
++  // A pane that returned to its shell no longer runs the agent its last status row names.
++  if (state.paneForegroundAgentByPaneKey[paneKey]?.shellForeground === true) {
++    return false
++  }
++  const row = state.agentStatusByPaneKey.get(paneKey)
++  const agent = row?.agentType
++  const providerSession = row?.providerSession
++  return Boolean(
++    agent &&
++    providerSession?.id &&
++    isAiVaultAgent(agent) &&
++    isResumableTuiAgent(agent) &&
++    getAgentForkArgv(agent, providerSession)
++  )
++}
++
++/** `<home>/sessions/YYYY/MM/DD/rollout-*.jsonl` names its Codex home; the fork pins it so the CLI finds the copy source. */
++function codexHomeFromRolloutPath(transcriptPath: string | undefined): string | null {
++  if (!transcriptPath) {
++    return null
++  }
++  const separator = transcriptPath.includes('\\') ? '\\' : '/'
++  const parts = transcriptPath.split(/[\\/]/)
++  const sessions = parts.lastIndexOf('sessions')
++  if (sessions < 1 || parts.length - sessions !== 5) {
++    return null
++  }
++  return parts.slice(0, sessions).join(separator)
++}
++
++/** The tab's group: the fork splits against the pane it came from, not whatever gained focus. */
++function sourceGroupId(args: { tabId: string; worktreeId: string }): string | null {
++  return (
++    useAppStore
++      .getState()
++      .unifiedTabsByWorktree[args.worktreeId]?.find((tab) => tab.id === args.tabId)?.groupId ?? null
++  )
++}
++
++/** Fork the pane's own CLI conversation into a copy (new ID) beside it; the source pane is untouched. */
++export async function forkPaneSessionInCli(args: {
++  paneKey: string
++  tabId: string
++  worktreeId: string
++  placement: AiVaultTerminalForkPlacement
++}): Promise<boolean> {
++  const state = useAppStore.getState()
++  const row = state.agentStatusByPaneKey.get(args.paneKey)
++  const agent = row?.agentType
++  const providerSession = row?.providerSession
++  if (!canForkPaneSessionInCli(state, args.paneKey)) {
++    return false
++  }
++  if (!agent || !providerSession?.id || !isAiVaultAgent(agent) || !isResumableTuiAgent(agent)) {
++    return false
++  }
++  const executionHostId = getExecutionHostIdForWorktree(state, args.worktreeId)
++  const session: AiVaultResumeCommandSession = {
++    agent,
++    sessionId: providerSession.id,
++    cwd: providerSession.cwd ?? null,
++    codexHome: codexHomeFromRolloutPath(providerSession.transcriptPath),
++    executionHostId,
++    ...(providerSession.transcriptPath ? { filePath: providerSession.transcriptPath } : {})
++  }
++  try {
++    // A fork only reads the conversation; the host readies its home without taking the source over.
++    const prepared = await window.api.aiVault.prepareSessionResume({
++      agent,
++      sessionId: session.sessionId,
++      filePath: session.filePath ?? '',
++      codexHome: session.codexHome,
++      executionHostId,
++      fork: true
++    })
++    const preparedSession = aiVaultSessionAfterResumePreparation(session, prepared)
++    const owner = captureAiVaultCliForkOwner(executionHostId)
++    const settings = await readAiVaultCliForkLaunchSettings({
++      owner,
++      localSettings: useAppStore.getState().settings
++    })
++    const startup = buildAiVaultCliForkStartupForWorktree({
++      state: useAppStore.getState(),
++      worktreeId: args.worktreeId,
++      session: preparedSession,
++      copied: prepared.forkedSession !== undefined,
++      owner,
++      settings
++    })
++    if (!startup) {
++      toast.error(
++        translate(
++          'auto.components.tab.bar.nativeChatCliFork.cannotOpenInCli',
++          'This session cannot be opened in the CLI.'
++        )
++      )
++      return false
++    }
++    const split = aiVaultForkSplitTarget(args.worktreeId, args.placement, sourceGroupId(args))
++    await launchAiVaultSessionAndReveal(
++      {
++        agent,
++        worktreeId: args.worktreeId,
++        ...startup,
++        ...(split
++          ? { targetGroupId: split.targetGroupId, splitDirection: split.splitDirection }
++          : {})
++      },
++      describeAiVaultCliForkFailure
++    )
++    return true
++  } catch (error) {
++    notifyAiVaultSessionPreparationFailure(error, agent, describeAiVaultCliForkFailure)
++    return false
++  }
++}
+diff --git a/src/renderer/src/i18n/en-runtime-required.json b/src/renderer/src/i18n/en-runtime-required.json
+index e6d2fe1e484..2b7fef58af9 100644
+--- a/src/renderer/src/i18n/en-runtime-required.json
++++ b/src/renderer/src/i18n/en-runtime-required.json
+@@ -4285,11 +4285,14 @@
+       "rateLimitedSoon": "GitHub rate limit reached. Try again in a few minutes.",
+       "rateLimitedSoonSignedOut": "GitHub rate limit reached. Try again in a few minutes, or run `gh auth login` so Orca can use your account's higher limit.",
+       "releaseListFailed": "Could not list {{channel}} builds (HTTP {{status}}).",
++      "releaseListRateLimited": "GitHub's update API is rate-limited right now.",
+       "releaseListUnreadable": "Could not read the {{channel}} release list.",
+       "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
+       "releaseRepoNotFound": "No releases repository found at {{repo}}.",
+       "unknownReleaseChannel": "Unknown release channel \"{{channel}}\".",
+       "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
++      "updateApiRateLimited": "GitHub's update API is rate-limited right now. Try again in a few minutes, or run `gh auth login` so Orca can use your account's higher limit.",
++      "updateApiRateLimitedSignedIn": "GitHub's update API is rate-limited right now. Try again when the quota resets.",
+       "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes."
+     }
+   },
 diff --git a/src/renderer/src/i18n/i18n.ts b/src/renderer/src/i18n/i18n.ts
 index 0c97bd991fe..1353eff4297 100644
 --- a/src/renderer/src/i18n/i18n.ts
@@ -46641,10 +47898,20 @@ index 0c97bd991fe..1353eff4297 100644
    return value
  }
 diff --git a/src/renderer/src/i18n/locales/en.json b/src/renderer/src/i18n/locales/en.json
-index bc5b3344d96..82fdf0139f9 100644
+index 7ae4c1b8d9e..e79cc8d5734 100644
 --- a/src/renderer/src/i18n/locales/en.json
 +++ b/src/renderer/src/i18n/locales/en.json
-@@ -25356,6 +25356,11 @@
+@@ -15845,7 +15845,8 @@
+             "clipboardStagingUnavailable": "Could not copy the file because Orca's temporary storage is unavailable",
+             "revealInFinder": "Reveal in Finder",
+             "openContainingFolder": "Open Containing Folder",
+-            "revealInFileExplorer": "Reveal in File Explorer"
++            "revealInFileExplorer": "Reveal in File Explorer",
++            "openInDefaultBrowser": "Open in Default Browser"
+           },
+           "FileExplorerToolbar": {
+             "d238264654": "Show Git Ignored Files",
+@@ -25276,6 +25277,11 @@
          "sentNotesStillListed": "Notes sent, but they're still in the list.",
          "removeSentNotes": "Remove"
        }
@@ -46656,10 +47923,10 @@ index bc5b3344d96..82fdf0139f9 100644
      }
    },
    "dashboardPopout": {
-@@ -27106,6 +27111,9 @@
+@@ -26985,6 +26991,9 @@
+       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
        "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
        "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
-       "daemonProtocolDowngrade": "This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.",
 +      "updateApiRateLimited": "GitHub's update API is rate-limited right now. Try again in a few minutes, or run `gh auth login` so Orca can use your account's higher limit.",
 +      "updateApiRateLimitedSignedIn": "GitHub's update API is rate-limited right now. Try again when the quota resets.",
 +      "releaseListRateLimited": "GitHub's update API is rate-limited right now.",
@@ -46667,10 +47934,18 @@ index bc5b3344d96..82fdf0139f9 100644
        "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
        "linuxPackageMissing": "The downloaded package is no longer in the update cache. Download the update again, or get it from the official release page.",
 diff --git a/src/renderer/src/i18n/locales/zh.json b/src/renderer/src/i18n/locales/zh.json
-index 34e4aadcc8d..f6fa36d90a5 100644
+index e7653f7cf27..997dc3b9033 100644
 --- a/src/renderer/src/i18n/locales/zh.json
 +++ b/src/renderer/src/i18n/locales/zh.json
-@@ -23718,6 +23718,11 @@
+@@ -14565,6 +14565,7 @@
+             "c2112579f6": "下载",
+             "7ac885bd2f": "下载文件夹",
+             "dd112c81d2": "在 Orca 浏览器中打开",
++            "openInDefaultBrowser": "在默认浏览器中打开",
+             "1bb9be455c": "添加为项目...",
+             "0fec99bfd7": "创建副本",
+             "f61af83316": "新建文件夹",
+@@ -23731,6 +23732,11 @@
          "sentNotesStillListed": "备注已发送，但仍在列表中。",
          "removeSentNotes": "移除"
        }
@@ -46682,16 +47957,353 @@ index 34e4aadcc8d..f6fa36d90a5 100644
      }
    },
    "dashboardPopout": {
-@@ -26202,6 +26207,9 @@
+@@ -26190,6 +26196,9 @@
+     "failure": {
        "releaseNotReady": "此设备暂时还无法获取更新的版本。请稍后再检查",
        "updateServerUnreachable": "无法连接更新服务器。请几分钟后重试",
-       "daemonProtocolDowngrade": "此版本使用的终端服务可能比当前 Orca 更旧，在此安装可能会中断已打开的终端和聊天。如仍要使用，请关闭终端和聊天，退出 Orca，然后从其版本发布页面手动安装",
 +      "updateApiRateLimited": "GitHub 更新接口当前被限流。请几分钟后重试，或运行 `gh auth login` 让 Orca 使用你账号的更高配额。",
 +      "updateApiRateLimitedSignedIn": "GitHub 更新接口当前被限流。请等配额重置后再试。",
 +      "releaseListRateLimited": "GitHub 更新接口当前被限流。",
        "channelUnsupportedPlatform": "“{{channel}}”渠道仅适用于 macOS 和 Windows",
        "unsignedDevChannel": "“{{channel}}”渠道的版本未签名。当前版本已签名，只能安装 Orca 发布者签名的更新。请从版本发布页面下载安装程序并运行一次，此后即可正常更新，包括切回稳定版",
        "linuxPackageMissing": "下载的安装包已不在更新缓存中。请重新下载更新，或从官方版本发布页面获取",
+diff --git a/src/renderer/src/lib/agent-session/resume/history/ai-vault-terminal-fork-placement.ts b/src/renderer/src/lib/agent-session/resume/history/ai-vault-terminal-fork-placement.ts
+new file mode 100644
+index 00000000000..d7b5193e6eb
+--- /dev/null
++++ b/src/renderer/src/lib/agent-session/resume/history/ai-vault-terminal-fork-placement.ts
+@@ -0,0 +1,36 @@
++import { useAppStore } from '@/store/index'
++import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
++
++/** Where a forked CLI session opens: its own tab, or a split beside an already open pane. */
++export type AiVaultTerminalForkPlacement = 'new-tab' | 'split-right' | 'split-down'
++
++export const AI_VAULT_TERMINAL_FORK_PLACEMENTS: readonly AiVaultTerminalForkPlacement[] = [
++  'new-tab',
++  'split-right',
++  'split-down'
++]
++
++export type AiVaultForkSplitTarget = {
++  targetGroupId: string
++  splitDirection: TabSplitDirection
++}
++
++/** Null opens the fork as its own tab; a split needs a group to split, so a workspace with no open
++ *  group falls back to a new tab rather than refusing the resume. */
++export function aiVaultForkSplitTarget(
++  worktreeId: string,
++  placement: AiVaultTerminalForkPlacement,
++  groupId?: string | null
++): AiVaultForkSplitTarget | null {
++  if (placement === 'new-tab') {
++    return null
++  }
++  const targetGroupId = groupId ?? useAppStore.getState().activeGroupIdByWorktree[worktreeId]
++  if (!targetGroupId) {
++    return null
++  }
++  return {
++    targetGroupId,
++    splitDirection: placement === 'split-right' ? 'right' : 'down'
++  }
++}
+diff --git a/src/renderer/src/lib/files/os-open/open-workspace-file-externally.ts b/src/renderer/src/lib/files/os-open/open-workspace-file-externally.ts
+new file mode 100644
+index 00000000000..334cd25488c
+--- /dev/null
++++ b/src/renderer/src/lib/files/os-open/open-workspace-file-externally.ts
+@@ -0,0 +1,59 @@
++import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
++import { toast } from 'sonner'
++import { translate } from '@/i18n/i18n'
++import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
++import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
++import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
++import {
++  buildWorkspaceFileContextForFile,
++  canClientOsOpenWorkspaceFile
++} from '@/runtime/files/workspace-file-host-routing'
++import { useAppStore } from '@/store'
++import { downloadAndOpenRemoteTerminalFile } from '@/components/terminal-pane/links/files/terminal-remote-file-download-open'
++
++export type WorkspaceFileExternalOpenTarget = {
++  filePath: string
++  relativePath: string
++  worktreeId: string
++  runtimeEnvironmentId?: string | null
++}
++
++/** Download remote files before asking the client OS to open them. */
++export function openWorkspaceFileExternally(file: WorkspaceFileExternalOpenTarget): void {
++  const state = useAppStore.getState()
++  const worktreeRoot = state.getKnownWorktreeById(file.worktreeId)?.path ?? null
++  // Resolve per-file ownership: folder workspaces may span hosts, and unresolved workspace ownership could open a same-named local file.
++  const connectionId = getConnectionIdForFileFromState(state, file.worktreeId, file.filePath)
++  // Resolve the owner used by the grant; restored tabs may still carry null from before ownership was known.
++  const runtimeEnvironmentId =
++    runtimeEnvironmentIdOrLocalUnlessTwin(state, file.worktreeId) ?? file.runtimeEnvironmentId
++  const fileContext = buildWorkspaceFileContextForFile(
++    file.worktreeId,
++    worktreeRoot ?? '',
++    file.filePath,
++    runtimeEnvironmentId
++  )
++  // Prove local ownership before OS-open; the shared predicate alone treats unknown owners/roots and paths outside runtime roots as local.
++  const ownedByThisMachine =
++    connectionId === null &&
++    runtimeEnvironmentId === null &&
++    worktreeRoot !== null &&
++    // Why: a twin reads as "no server", which is not proof this machine holds the file.
++    !isTwinWorkspace(state, file.worktreeId)
++  if (ownedByThisMachine && canClientOsOpenWorkspaceFile(fileContext)) {
++    void window.api.shell.openFilePath(file.filePath, LOCAL_EXECUTION_HOST_ID)
++    return
++  }
++  // Refuse unresolved ownership: the download fallback could otherwise read this machine’s unrelated same-named file after its remote owner disappears.
++  if (connectionId == null && runtimeEnvironmentId == null) {
++    toast.error(
++      translate(
++        'auto.components.editor.HtmlDocPreview.openExternallyUnknownHostError',
++        "Can't open '{{value0}}': the host that owns it is no longer known.",
++        { value0: file.relativePath }
++      )
++    )
++    return
++  }
++  void downloadAndOpenRemoteTerminalFile(fileContext, file.filePath)
++}
+diff --git a/src/shared/ai-vault/resume/ai-vault-resume-command.ts b/src/shared/ai-vault/resume/ai-vault-resume-command.ts
+index 9b83e12b51e..78aa1dcc28a 100644
+--- a/src/shared/ai-vault/resume/ai-vault-resume-command.ts
++++ b/src/shared/ai-vault/resume/ai-vault-resume-command.ts
+@@ -27,6 +27,8 @@ export function buildAiVaultResumeCommand(args: {
+   commandOverride?: string | null
+   codexHome?: string | null
+   resumeFilePath?: string | null
++  /** Claude home holding this transcript; embedded so a copied line reads the same store as a spawned resume. */
++  claudeConfigDir?: string | null
+   shell?: AgentStartupShell
+   clearEnvNames?: readonly string[]
+ }): string {
+@@ -66,6 +68,7 @@ export function buildAiVaultResumeCommand(args: {
+     codexHome,
+     kiroHome,
+     dshHome,
++    claudeConfigDir: args.claudeConfigDir,
+     shell,
+     clearEnvNames: args.clearEnvNames
+   })
+@@ -97,12 +100,14 @@ export function buildAiVaultResumeShellCommand(args: {
+   codexHome?: string | null
+   kiroHome?: string | null
+   dshHome?: string | null
++  claudeConfigDir?: string | null
+   /** Remove env on the agent itself: env cannot run builtin cd and a child cd would not move the agent. */
+   clearEnvNames?: readonly string[]
+   // Queued lines run in the live shell; persisted shell-less commands retain the self-contained cmd /d /s /c wrapper.
+   shell?: AgentStartupShell
+ }): string {
+-  const { cwd, platform, codexHome, kiroHome, dshHome, shell, clearEnvNames } = args
++  const { cwd, platform, codexHome, kiroHome, dshHome, claudeConfigDir, shell, clearEnvNames } =
++    args
+   const homeEnv = resolveHomeEnvPin(codexHome, kiroHome, dshHome)
+ 
+   // Choose grammar by live shell, including PowerShell on POSIX; shell-less persisted lines retain the legacy cmd wrapper.
+@@ -111,11 +116,13 @@ export function buildAiVaultResumeShellCommand(args: {
+       resumeCommand: args.resumeCommand,
+       cwd,
+       homeEnv,
++      claudeConfigDir: claudeConfigDir?.trim() || null,
+       shell,
+       clearEnvNames
+     })
+   }
+ 
++  const resolvedClaudeConfigDir = claudeConfigDir?.trim() || null
+   // Filter assignments from env -u so the explicitly pinned home stays authoritative, matching legacy clear-then-assign ordering.
+   const clearNames = homeEnv
+     ? clearEnvNames?.filter((name) => name !== homeEnv.name)
+@@ -123,7 +130,7 @@ export function buildAiVaultResumeShellCommand(args: {
+   // POSIX set -u rejects the clear statement's unbound fish_pid: remove env on the agent. cmd can clear before cd, preserving cd-failure short-circuiting. Choose by shell, not host.
+   const dialect = shell ?? (platform === 'win32' ? 'cmd' : 'posix')
+   const clearsOnAgent = clearNames?.length && isPosixStartupShell(dialect)
+-  const resumeCommand = `${homeEnvPrefix(homeEnv, platform, shell)}${
++  const resumeCommand = `${claudeConfigDirEnvPrefix(resolvedClaudeConfigDir, platform, shell)}${homeEnvPrefix(homeEnv, platform, shell)}${
+     clearsOnAgent ? withoutEnvCommand(clearNames, args.resumeCommand, dialect) : args.resumeCommand
+   }`
+   const clearPrefix =
+@@ -150,13 +157,16 @@ function buildResumeShellCommandForShell(args: {
+   resumeCommand: string
+   cwd: string | null
+   homeEnv: HomeEnvPin | null
++  claudeConfigDir: string | null
+   shell: Exclude<AgentStartupShell, 'cmd'>
+   clearEnvNames?: readonly string[]
+ }): string {
+-  const { cwd, homeEnv, shell, clearEnvNames } = args
++  const { cwd, homeEnv, claudeConfigDir, shell, clearEnvNames } = args
+   if (isPosixStartupShell(shell)) {
+     // Windows Git Bash needs POSIX inline env and cd quoting.
+-    const envPrefix = homeEnv ? `${homeEnv.name}=${quoteStartupArg(homeEnv.value, shell)} ` : ''
++    const envPrefix = `${homeEnv ? `${homeEnv.name}=${quoteStartupArg(homeEnv.value, shell)} ` : ''}${
++      claudeConfigDir ? `CLAUDE_CONFIG_DIR=${quoteStartupArg(claudeConfigDir, shell)} ` : ''
++    }`
+     // Do not let env -u remove the explicitly assigned home.
+     const clearNames = homeEnv
+       ? clearEnvNames?.filter((name) => name !== homeEnv.name)
+@@ -181,6 +191,9 @@ function buildResumeShellCommandForShell(args: {
+   if (homeEnv) {
+     segments.push(`$env:${homeEnv.name}=${quoteStartupArg(homeEnv.value, shell)}`)
+   }
++  if (claudeConfigDir) {
++    segments.push(`$env:CLAUDE_CONFIG_DIR=${quoteStartupArg(claudeConfigDir, shell)}`)
++  }
+   segments.push(args.resumeCommand)
+   return segments.join(separator)
+ }
+@@ -259,6 +272,20 @@ function buildAgentResumeInvocation(
+   }
+ }
+ 
++function claudeConfigDirEnvPrefix(
++  claudeConfigDir: string | null,
++  platform: NodeJS.Platform,
++  shell?: AgentStartupShell
++): string {
++  if (!claudeConfigDir) {
++    return ''
++  }
++  if (platform === 'win32') {
++    return `set ${quoteCmdDoubleQuoted(`CLAUDE_CONFIG_DIR=${claudeConfigDir}`)} && `
++  }
++  return `CLAUDE_CONFIG_DIR=${quoteResumeArg(claudeConfigDir, platform, shell)} `
++}
++
+ function homeEnvPrefix(
+   homeEnv: HomeEnvPin | null,
+   platform: NodeJS.Platform,
+diff --git a/src/shared/ai-vault/resume/ai-vault-resume-path.ts b/src/shared/ai-vault/resume/ai-vault-resume-path.ts
+index 2c66b74cd10..94e9e04b9a6 100644
+--- a/src/shared/ai-vault/resume/ai-vault-resume-path.ts
++++ b/src/shared/ai-vault/resume/ai-vault-resume-path.ts
+@@ -13,6 +13,15 @@ export function normalizeAiVaultResumeFilePath(
+   return parseWslUncPath(filePath)?.linuxPath ?? filePath
+ }
+ 
++/** Claude's `<config>/projects/<cwd>/<id>.jsonl` layout names the home its resume must read (wrapper homes included). */
++export function claudeConfigDirFromTranscriptPath(filePath: string | undefined): string | null {
++  if (!filePath) {
++    return null
++  }
++  const match = /^(.*)[\\/]projects[\\/][^\\/]+[\\/][^\\/]+\.jsonl$/i.exec(filePath)
++  return match?.[1] || null
++}
++
+ export function getAiVaultResumeCodexHome(
+   codexHome: string | null,
+   platform: NodeJS.Platform
+diff --git a/src/shared/ai-vault/resume/ai-vault-resume-startup.ts b/src/shared/ai-vault/resume/ai-vault-resume-startup.ts
+index 1d2ca2ed03e..bdbdce86ed3 100644
+--- a/src/shared/ai-vault/resume/ai-vault-resume-startup.ts
++++ b/src/shared/ai-vault/resume/ai-vault-resume-startup.ts
+@@ -12,7 +12,11 @@ import {
+   type AgentProviderSessionMetadata,
+   type SleepingAgentLaunchConfig
+ } from '../../agent-session/lifecycle/agent-session-resume'
+-import { kiroHomeFromSessionFilePath, normalizeAiVaultResumeFilePath } from './ai-vault-resume-path'
++import {
++  claudeConfigDirFromTranscriptPath,
++  kiroHomeFromSessionFilePath,
++  normalizeAiVaultResumeFilePath
++} from './ai-vault-resume-path'
+ import { dshHomeFromSessionFilePath } from '../../dsh-session-log'
+ import {
+   resolveTuiAgentLaunchRawArgs,
+@@ -105,6 +109,10 @@ function resumeCommandOverrides(
+   }
+ }
+ 
++function claudeSessionHomeEnv(claudeConfigDir: string | null): Record<string, string> {
++  return claudeConfigDir ? { CLAUDE_CONFIG_DIR: claudeConfigDir } : {}
++}
++
+ /** A resume run on the host itself: no prebuilt remote command. */
+ export function buildAiVaultLocalResumeStartup(
+   args: AiVaultResumeStartupArgs & {
+@@ -120,6 +128,10 @@ export function buildAiVaultLocalResumeStartup(
+   const resumeFilePath = normalizeAiVaultResumeFilePath(session.filePath, platform)
+   const kiroHome = session.agent === 'kiro' ? kiroHomeFromSessionFilePath(resumeFilePath) : null
+   const dshHome = session.agent === 'dsh' ? dshHomeFromSessionFilePath(resumeFilePath) : null
++  // A wrapper's transcript names the home its resume must read; System default stays unset.
++  const claudeConfigDir =
++    session.agent === 'claude' ? claudeConfigDirFromTranscriptPath(resumeFilePath) : null
++  const sessionHomeEnv = claudeSessionHomeEnv(claudeConfigDir)
+   // Why: Pi resumes by transcript path, spelled for the shell it runs in (#24408).
+   const localProviderSession = getAiVaultAgentProviderSession({
+     ...session,
+@@ -158,6 +170,7 @@ export function buildAiVaultLocalResumeStartup(
+         ),
+       agentEnv: {
+         ...resolveTuiAgentLaunchEnv(session.agent, settings, platform),
++        ...sessionHomeEnv,
+         ...managedDataAccountResumeEnv(session),
+         ...(kiroHome ? { KIRO_HOME: kiroHome } : {}),
+         ...(dshHome ? { DSH_HOME: dshHome } : {})
+@@ -187,6 +200,7 @@ export function buildAiVaultLocalResumeStartup(
+                 codexHome,
+                 kiroHome,
+                 dshHome,
++                claudeConfigDir: embedCwd ? claudeConfigDir : null,
+                 shell: liveShell,
+                 clearEnvNames
+               }),
+@@ -207,12 +221,14 @@ export function buildAiVaultLocalResumeStartup(
+       resumeFilePath,
+       cwd,
+       platform,
++      claudeConfigDir: embedCwd ? claudeConfigDir : null,
+       commandOverride: args.commandOverride,
+       codexHome,
+       // Fallbacks also handle non-resumable agents; quote for the live Windows shell like startup plans.
+       shell: liveShell,
+       clearEnvNames
+     }),
++    ...(claudeConfigDir ? { env: sessionHomeEnv } : {}),
+     ...startupCwd,
+     ...realHomeCodexResumeEnvDeletion(session)
+   }
+@@ -224,13 +240,16 @@ export function buildAiVaultForkStartup(
+ ): AiVaultResumeStartup | null {
+   const { session, settings } = args
+   const { platform, codexHome, liveShell } = args.host
++  const resumeFilePath = normalizeAiVaultResumeFilePath(session.filePath, platform)
+   const providerSession = getAiVaultAgentProviderSession({
+     ...session,
+-    filePath: normalizeAiVaultResumeFilePath(session.filePath, platform)
++    filePath: resumeFilePath
+   })
+   if (!providerSession || !isResumableTuiAgent(session.agent)) {
+     return null
+   }
++  const claudeConfigDir =
++    session.agent === 'claude' ? claudeConfigDirFromTranscriptPath(resumeFilePath) : null
+   const plan = buildAgentResumeStartupPlan({
+     agent: session.agent,
+     providerSession,
+@@ -244,7 +263,10 @@ export function buildAiVaultForkStartup(
+       undefined,
+       resolveStartupShell(platform, liveShell)
+     ),
+-    agentEnv: resolveTuiAgentLaunchEnv(session.agent, settings, platform),
++    agentEnv: {
++      ...resolveTuiAgentLaunchEnv(session.agent, settings, platform),
++      ...claudeSessionHomeEnv(claudeConfigDir)
++    },
+     resumeInLaunchCwd: true,
+     fork: true
+   })
 diff --git a/src/shared/app-lifecycle/identity/product-display-name.ts b/src/shared/app-lifecycle/identity/product-display-name.ts
 new file mode 100644
 index 00000000000..57e4cf57251
@@ -46718,6 +48330,19 @@ index 00000000000..57e4cf57251
 +    .replace(/\bOrca\b/g, productName)
 +    .replace(/\bORCA\b/g, productName.toUpperCase())
 +}
+diff --git a/src/shared/telemetry/telemetry-settings-types.ts b/src/shared/telemetry/telemetry-settings-types.ts
+index 4a0fb7043cd..3c962bb6e94 100644
+--- a/src/shared/telemetry/telemetry-settings-types.ts
++++ b/src/shared/telemetry/telemetry-settings-types.ts
+@@ -32,7 +32,7 @@ export type ChatUiLaunchTipCohort =
+   | 'treatment-center'
+ 
+ export type TelemetrySettings = {
+-  /** New users: true at install. Existing users: null until they resolve the first-launch banner. */
++  /** New users: false at install. Existing users: null until they resolve the first-launch banner. */
+   optedIn: boolean | null
+   /** Local day sharing last turned on after being off; daily rows up to it are never sent. */
+   sharingResumedDay?: string
 diff --git a/src/shared/updater/release-channel.ts b/src/shared/updater/release-channel.ts
 index 3353c8fe2fb..8eee3753838 100644
 --- a/src/shared/updater/release-channel.ts
@@ -46778,13 +48403,13 @@ index 3353c8fe2fb..8eee3753838 100644
  }
  
 diff --git a/src/shared/updater/updater-failure-copy.ts b/src/shared/updater/updater-failure-copy.ts
-index 6df8245d0a9..580b0cb4fa0 100644
+index 28825583129..b97b67f0f3e 100644
 --- a/src/shared/updater/updater-failure-copy.ts
 +++ b/src/shared/updater/updater-failure-copy.ts
-@@ -9,6 +9,12 @@ export const UPDATER_FAILURE_COPY = {
+@@ -7,6 +7,12 @@ export const UPDATER_FAILURE_COPY = {
+     'Orca could not save the current window before restarting. Try installing the update again.',
+   releaseNotReady: "A newer release isn't available for this device yet. Check again later.",
    updateServerUnreachable: "Couldn't reach the update server. Try again in a few minutes.",
-   daemonProtocolDowngrade:
-     'This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.',
 +  updateApiRateLimited:
 +    "GitHub's update API is rate-limited right now. Try again in a few minutes, or run `gh auth login` so Orca can use your account's higher limit.",
 +  updateApiRateLimitedSignedIn:
