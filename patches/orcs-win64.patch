@@ -48863,6 +48863,108 @@ index 37dbe3a065c..5828a6fdac7 100644
 -  }
 -  void downloadAndOpenRemoteTerminalFile(fileContext, document.filePath)
 -}
+diff --git a/src/renderer/src/components/native-chat/pane/actions/NativeChatPaneCliForkMenuItem.fixture.tsx b/src/renderer/src/components/native-chat/pane/actions/NativeChatPaneCliForkMenuItem.fixture.tsx
+new file mode 100644
+index 00000000000..4c7c2456ca9
+--- /dev/null
++++ b/src/renderer/src/components/native-chat/pane/actions/NativeChatPaneCliForkMenuItem.fixture.tsx
+@@ -0,0 +1,23 @@
++import { defineFixture } from '../../../../component-fixtures/component-fixture'
++import {
++  DropdownMenu,
++  DropdownMenuContent,
++  DropdownMenuTrigger
++} from '@/components/ui/dropdown-menu'
++import { NativeChatPaneCliForkMenuItem } from './NativeChatPaneCliForkMenuItem'
++
++const noop = (): void => undefined
++
++export const open = defineFixture({
++  width: 280,
++  render: () => (
++    <div className="h-40 bg-background p-3">
++      <DropdownMenu defaultOpen modal={false}>
++        <DropdownMenuTrigger>Menu</DropdownMenuTrigger>
++        <DropdownMenuContent align="start">
++          <NativeChatPaneCliForkMenuItem canFork onFork={noop} />
++        </DropdownMenuContent>
++      </DropdownMenu>
++    </div>
++  )
++})
+diff --git a/src/renderer/src/components/native-chat/pane/actions/NativeChatPaneCliForkMenuItem.tsx b/src/renderer/src/components/native-chat/pane/actions/NativeChatPaneCliForkMenuItem.tsx
+new file mode 100644
+index 00000000000..54b265faf77
+--- /dev/null
++++ b/src/renderer/src/components/native-chat/pane/actions/NativeChatPaneCliForkMenuItem.tsx
+@@ -0,0 +1,24 @@
++import { AiVaultSessionSurfaceSwitchMenuItems } from '../../../right-sidebar/ai-vault/session-list/AiVaultSessionSurfaceSwitchMenuItems'
++import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
++
++/** A CLI conversation shown as chat forks into a new terminal, as the tab menu offers. */
++export function NativeChatPaneCliForkMenuItem({
++  canFork,
++  onFork
++}: {
++  canFork: boolean
++  onFork: (placement: AiVaultTerminalForkPlacement) => void
++}): React.JSX.Element | null {
++  if (!canFork) {
++    return null
++  }
++  return (
++    <AiVaultSessionSurfaceSwitchMenuItems
++      action="resume"
++      menuKind="dropdown"
++      tooltipSide="left"
++      showCliTooltip={false}
++      onResumeInNewCli={(_event, placement) => onFork(placement)}
++    />
++  )
++}
+diff --git a/src/renderer/src/components/native-chat/pane/actions/use-native-chat-context-menu.tsx b/src/renderer/src/components/native-chat/pane/actions/use-native-chat-context-menu.tsx
+index 8054575b05b..39de83a7ccd 100644
+--- a/src/renderer/src/components/native-chat/pane/actions/use-native-chat-context-menu.tsx
++++ b/src/renderer/src/components/native-chat/pane/actions/use-native-chat-context-menu.tsx
+@@ -54,6 +54,8 @@ import type { NativeChatMessageListHandle } from '../../messages/actions/use-nat
+ import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
+ import { useNativeChatStandaloneMenu } from './use-native-chat-standalone-menu'
+ import type { NativeChatSessionMenuSource } from './use-native-chat-session-context-actions'
++import { NativeChatPaneCliForkMenuItem } from './NativeChatPaneCliForkMenuItem'
++import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
+ 
+ type NativeChatContextMenuState = {
+   open: boolean
+@@ -102,6 +104,9 @@ export type NativeChatContextMenuActions = {
+   onToggleExpand: () => void
+   canContinueAgentSessionInNewSession: boolean
+   onContinueAgentSessionInNewSession: () => void
++  /** A live CLI conversation shown as chat can fork into a new terminal, like the tab's own menu. */
++  canForkCliSession: boolean
++  onForkCliSession: (placement: AiVaultTerminalForkPlacement) => void
+   onCopyAgentSessionContext: () => void
+   onSetTitle: () => void
+   canClearPaneTitle: boolean
+@@ -124,6 +129,8 @@ export const emptyNativeChatContextMenuActions: Omit<NativeChatContextMenuAction
+   onToggleExpand: () => {},
+   canContinueAgentSessionInNewSession: false,
+   onContinueAgentSessionInNewSession: () => {},
++  canForkCliSession: false,
++  onForkCliSession: () => {},
+   onCopyAgentSessionContext: () => {},
+   onSetTitle: () => {},
+   canClearPaneTitle: false,
+@@ -329,6 +336,10 @@ export function useNativeChatContextMenu({
+                   ) : null}
+                 </DropdownMenuItem>
+               ) : null}
++              <NativeChatPaneCliForkMenuItem
++                canFork={actions.canForkCliSession}
++                onFork={actions.onForkCliSession}
++              />
+               {actions.canContinueAgentSessionInNewSession ? (
+                 <AgentSessionContinuationMenuItem
+                   onSelect={actions.onContinueAgentSessionInNewSession}
 diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork.ts b/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork.ts
 index e16eb0c6744..b38372c0404 100644
 --- a/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork.ts
@@ -49883,6 +49985,56 @@ index 09e85bd1899..168291accc9 100644
 +  store: runningCliTab,
 +  render: () => <MenuFixture />
  })
+diff --git a/src/renderer/src/components/terminal-pane/chat/TerminalPaneNativeChatPortal.tsx b/src/renderer/src/components/terminal-pane/chat/TerminalPaneNativeChatPortal.tsx
+index 7e1c1594908..133ee5480af 100644
+--- a/src/renderer/src/components/terminal-pane/chat/TerminalPaneNativeChatPortal.tsx
++++ b/src/renderer/src/components/terminal-pane/chat/TerminalPaneNativeChatPortal.tsx
+@@ -3,6 +3,11 @@ import { createPortal } from 'react-dom'
+ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+ import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+ import { canContinueAgentSessionInNewSession } from '../session-continuation/terminal-agent-session-continuation'
++import {
++  canForkPaneSessionInCli,
++  forkPaneSessionInCli
++} from '../session-fork/terminal-pane-cli-session-fork'
++import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
+ import type { TerminalPaneController } from '../controller/use-terminal-pane-controller'
+ import { useAppStore } from '@/store/index'
+ import { resolvePaneAgentSessionId } from '../../../lib/agent-session/identity/pane-agent-session-id'
+@@ -32,13 +37,19 @@ export function TerminalPaneNativeChatPortal({
+     readNativeChatTerminalDraft,
+     resolveAgentForLeaf,
+     switchNativeChatToTerminal,
+-    tabId
++    tabId,
++    worktreeId
+   } = controller
+   const chatPaneSessionId = useAppStore((state) =>
+     effectiveChatViewMode && chatPane
+       ? resolvePaneAgentSessionId(state, makePaneKey(tabId, chatPane.leafId))
+       : null
+   )
++  const chatPaneKey = chatPane ? makePaneKey(tabId, chatPane.leafId) : null
++  // Live agent status: the pane can return to its shell while the chat view stays open.
++  const chatPaneCanForkCli = useAppStore((state) =>
++    chatPaneKey ? canForkPaneSessionInCli(state, chatPaneKey) : false
++  )
+   if (!effectiveChatViewMode || !chatPane?.container) {
+     return null
+   }
+@@ -56,6 +67,12 @@ export function TerminalPaneNativeChatPortal({
+     ),
+     onContinueAgentSessionInNewSession: () =>
+       contextMenu.runForPane(chatPane.id, contextMenu.onContinueAgentSessionInNewSession),
++    canForkCliSession: chatPaneCanForkCli,
++    onForkCliSession: (placement: AiVaultTerminalForkPlacement) => {
++      if (chatPaneKey) {
++        void forkPaneSessionInCli({ paneKey: chatPaneKey, tabId, worktreeId, placement })
++      }
++    },
+     onCopyAgentSessionContext: () =>
+       void contextMenu.runForPane(chatPane.id, contextMenu.onCopyAgentSessionContext),
+     onSetTitle: () => contextMenu.runForPane(chatPane.id, contextMenu.onSetTitle),
 diff --git a/src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts b/src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts
 index 4915f0e5cd3..a84d730b6fa 100644
 --- a/src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts
@@ -50420,10 +50572,10 @@ index 00000000000..d7b5193e6eb
 +}
 diff --git a/src/renderer/src/lib/files/os-open/open-workspace-file-externally.ts b/src/renderer/src/lib/files/os-open/open-workspace-file-externally.ts
 new file mode 100644
-index 00000000000..334cd25488c
+index 00000000000..4b45d339635
 --- /dev/null
 +++ b/src/renderer/src/lib/files/os-open/open-workspace-file-externally.ts
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,62 @@
 +import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 +import { toast } from 'sonner'
 +import { translate } from '@/i18n/i18n'
@@ -50451,8 +50603,11 @@ index 00000000000..334cd25488c
 +  // Resolve per-file ownership: folder workspaces may span hosts, and unresolved workspace ownership could open a same-named local file.
 +  const connectionId = getConnectionIdForFileFromState(state, file.worktreeId, file.filePath)
 +  // Resolve the owner used by the grant; restored tabs may still carry null from before ownership was known.
++  // Normalize an absent stamp to null: local ownership is proven by `=== null`, and `??` would leave `undefined`.
 +  const runtimeEnvironmentId =
-+    runtimeEnvironmentIdOrLocalUnlessTwin(state, file.worktreeId) ?? file.runtimeEnvironmentId
++    runtimeEnvironmentIdOrLocalUnlessTwin(state, file.worktreeId) ??
++    file.runtimeEnvironmentId ??
++    null
 +  const fileContext = buildWorkspaceFileContextForFile(
 +    file.worktreeId,
 +    worktreeRoot ?? '',
