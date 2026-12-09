@@ -415,10 +415,10 @@ index 907fc02927a..563edcbfdd9 100644
  inputs:
    arches:
 diff --git a/.github/workflows/node-server-tests.yml b/.github/workflows/node-server-tests.yml
-index 1446cd89360..1e973222744 100644
+index ebf0060b797..fd7a10eb533 100644
 --- a/.github/workflows/node-server-tests.yml
 +++ b/.github/workflows/node-server-tests.yml
-@@ -214,6 +214,7 @@ jobs:
+@@ -218,6 +218,7 @@ jobs:
          env:
            BUN_ORCAD_COMMIT: f4092c06d639ee13ad446261dcabc78b27a21fbc
            BUN_ORCAD_CACHE_HIT: ${{ steps.bun-orcad-cache.outputs.cache-hit }}
@@ -426,7 +426,7 @@ index 1446cd89360..1e973222744 100644
          run: |
            if [ "$RUNNER_OS" != Linux ]; then exit 0; fi
            if [ "$BUN_ORCAD_CACHE_HIT" = true ] && [ -f "$RUNNER_TEMP/bun-orcad/orcad.js" ]; then
-@@ -223,6 +224,10 @@ jobs:
+@@ -227,6 +228,10 @@ jobs:
              exit 0
            fi
            rm -rf -- "$RUNNER_TEMP/bun-orcad"
@@ -438,10 +438,10 @@ index 1446cd89360..1e973222744 100644
            git worktree add --detach "$RUNNER_TEMP/bun-orcad-source" "$BUN_ORCAD_COMMIT"
            pnpm --dir "$RUNNER_TEMP/bun-orcad-source" install --frozen-lockfile --ignore-scripts
 diff --git a/.github/workflows/pr.yml b/.github/workflows/pr.yml
-index c6c480dff72..1bae2a15fa6 100644
+index d7b7e4e021d..159e60d206b 100644
 --- a/.github/workflows/pr.yml
 +++ b/.github/workflows/pr.yml
-@@ -1170,7 +1170,7 @@ jobs:
+@@ -1172,7 +1172,7 @@ jobs:
        - name: Smoke packaged Windows PTY native capability
          id: win-pty-smoke
          background: true
@@ -451,10 +451,10 @@ index c6c480dff72..1bae2a15fa6 100644
        - name: Smoke packaged CLI
          run: node config/scripts/desktop-distribution/runtime-verification/smoke-packaged-cli.mjs --app-dir=dist/win-unpacked
 diff --git a/.github/workflows/release-cut.yml b/.github/workflows/release-cut.yml
-index 1c8d017e093..cce380b7571 100644
+index b334c4515c9..1bc4f474589 100644
 --- a/.github/workflows/release-cut.yml
 +++ b/.github/workflows/release-cut.yml
-@@ -1739,8 +1739,8 @@ jobs:
+@@ -1740,8 +1740,8 @@ jobs:
                $list.Add($relative)
              }
  
@@ -465,7 +465,7 @@ index 1c8d017e093..cce380b7571 100644
            }
            if (-not ($list | Where-Object { $_ -like '*conpty_console_list.node' })) {
              throw 'node-pty conpty_console_list.node was not staged; this is the file from issue #7785.'
-@@ -2248,7 +2248,7 @@ jobs:
+@@ -2252,7 +2252,7 @@ jobs:
            $requireValid = $env:SIGNING_POLICY -ne 'test-signing'
            New-Item -ItemType Directory -Force -Path 'unsigned-installers' | Out-Null
  
@@ -474,7 +474,7 @@ index 1c8d017e093..cce380b7571 100644
              if (-not (Test-Path -LiteralPath $expected -PathType Leaf)) {
                throw "Expected downloaded Windows artifact file missing: $expected"
              }
-@@ -2670,7 +2670,7 @@ jobs:
+@@ -2674,7 +2674,7 @@ jobs:
  
              $root = Resolve-Path $extractDir
              $targets = @(Get-Content $listFile)
@@ -483,7 +483,7 @@ index 1c8d017e093..cce380b7571 100644
                if ($targets -notcontains $requiredTarget) { $targets += $requiredTarget }
              }
  
-@@ -2683,13 +2683,13 @@ jobs:
+@@ -2687,13 +2687,13 @@ jobs:
                $actual = (Get-FileHash -LiteralPath $signedUninstaller -Algorithm SHA256).Hash.ToLowerInvariant()
                $signature = Get-AuthenticodeSignature -FilePath $signedUninstaller
                $subject = if ($null -eq $signature.SignerCertificate) { '<none>' } else { $signature.SignerCertificate.Subject }
@@ -500,10 +500,10 @@ index 1c8d017e093..cce380b7571 100644
              }
  
 diff --git a/.github/workflows/windows-signing-rehearsal.yml b/.github/workflows/windows-signing-rehearsal.yml
-index 163b4596661..68aeec52f1e 100644
+index 8218bbd5324..96bd3faf54b 100644
 --- a/.github/workflows/windows-signing-rehearsal.yml
 +++ b/.github/workflows/windows-signing-rehearsal.yml
-@@ -121,8 +121,8 @@ jobs:
+@@ -122,8 +122,8 @@ jobs:
            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
            pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -514,7 +514,7 @@ index 163b4596661..68aeec52f1e 100644
            }
            if (-not (Test-Path -LiteralPath $env:ORCA_WIN_UNINSTALLER_EXPORT_PATH)) {
              throw "The sign hook did not export the NSIS uninstaller to $env:ORCA_WIN_UNINSTALLER_EXPORT_PATH"
-@@ -158,8 +158,8 @@ jobs:
+@@ -159,8 +159,8 @@ jobs:
                $list.Add($relative)
              }
  
@@ -525,7 +525,7 @@ index 163b4596661..68aeec52f1e 100644
            }
            if (-not ($list | Where-Object { $_ -like '*conpty_console_list.node' })) {
              throw 'node-pty conpty_console_list.node was not staged; this is the file from issue #7785.'
-@@ -488,11 +488,11 @@ jobs:
+@@ -492,11 +492,11 @@ jobs:
                  $failures.Add("the uninstaller the installer ships is not the relayed one (via $installedVia): $shippedDigest vs $expectedDigest")
                }
              }
@@ -744,7 +744,7 @@ index 00000000000..20df686213c
 +  - `47621582820` — v1.4.290 全量补丁重出成功
 +  - `47622611817` — v1.4.291 全量补丁成功（83 文件补丁，含全部本地定制）
 diff --git a/README.md b/README.md
-index 5db7cd7b18e..35652e2bb07 100644
+index 7c4626d5a11..11d0e30f700 100644
 --- a/README.md
 +++ b/README.md
 @@ -1,5 +1,5 @@
@@ -764,10 +764,10 @@ index 5db7cd7b18e..35652e2bb07 100644
  
  ## Features
 diff --git a/config/electron-builder.config.cjs b/config/electron-builder.config.cjs
-index b30a8a15b73..66d5e31ca0c 100644
+index 6f446dea75a..436087e815d 100644
 --- a/config/electron-builder.config.cjs
 +++ b/config/electron-builder.config.cjs
-@@ -100,7 +100,7 @@ const {
+@@ -106,7 +106,7 @@ const {
  const { assertNotDarkBuild } = require('./dark-build-switches.cjs')
  const {
    applyWindowsInstallerArchiveFilter,
@@ -776,7 +776,7 @@ index b30a8a15b73..66d5e31ca0c 100644
    getWindowsUpdateChannelPublishOptions
  } = require('./windows-package-architecture.cjs')
  
-@@ -151,6 +151,18 @@ const devChannelBuildVersion = isHourlyChannel
+@@ -163,6 +163,18 @@ const devChannelBuildVersion = isHourlyChannel
  // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
  const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
  const appId = 'com.stablyai.orca'
@@ -795,7 +795,7 @@ index b30a8a15b73..66d5e31ca0c 100644
  const featureWallResources = {
    from: 'resources/onboarding/feature-wall',
    to: 'onboarding/feature-wall'
-@@ -309,7 +321,7 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
+@@ -321,7 +333,7 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
  /** @type {import('electron-builder').Configuration} */
  module.exports = {
    appId,
@@ -804,8 +804,8 @@ index b30a8a15b73..66d5e31ca0c 100644
    protocols: [{ name: 'Orca', schemes: ['orca'] }],
    releaseInfo: createUpdateManifestReleaseInfo(),
    toolsets: { appimage: '1.0.3' },
-@@ -789,23 +801,32 @@ module.exports = {
-     }
+@@ -837,23 +849,32 @@ module.exports = {
+     })
    },
    win: {
 -    executableName: 'Orca',
@@ -842,7 +842,7 @@ index b30a8a15b73..66d5e31ca0c 100644
        {
          from: 'native/windows-cli-launcher/.build/orca.exe',
          to: 'bin/orca.exe'
-@@ -1049,8 +1070,9 @@ module.exports = {
+@@ -1097,8 +1118,9 @@ module.exports = {
    npmRebuild: true,
    publish: {
      provider: 'github',
@@ -2301,7 +2301,7 @@ index 2928dd21485..677f87e9d01 100644
      let cli_path: PathBuf = resources_directory
          .join("app.asar.unpacked")
 diff --git a/package.json b/package.json
-index 02e5d1043e3..2d3f749268b 100644
+index 2e26078196c..b8b0de85648 100644
 --- a/package.json
 +++ b/package.json
 @@ -6,7 +6,8 @@
@@ -47722,10 +47722,10 @@ index ccb97c7f643..1412f1fbfcc 100644
    const servedAppImage = environment[ORCA_SERVE_APPIMAGE_ENV]
    return [
 diff --git a/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts b/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
-index 9bb7f84dfef..38fb1c3e3cd 100644
+index ede4b11174e..8b06d70a45d 100644
 --- a/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
 +++ b/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
-@@ -304,13 +304,13 @@ export class LoadedCohortMigrationOperations {
+@@ -307,13 +307,13 @@ export class LoadedCohortMigrationOperations {
          telemetry: {
            ...existing,
            existedBeforeTelemetryRelease: resolvedExistedBefore,
@@ -47977,7 +47977,7 @@ index 2b0b3041929..826f1f48baa 100644
        this.pendingQuitAndInstallTimer ||
        this.quitAndInstallInProgress ||
 diff --git a/src/main/updater/lifecycle/updater-scheduling.ts b/src/main/updater/lifecycle/updater-scheduling.ts
-index f927cb8bcea..e8bc3723806 100644
+index c560c0b641a..dbb2c77d83c 100644
 --- a/src/main/updater/lifecycle/updater-scheduling.ts
 +++ b/src/main/updater/lifecycle/updater-scheduling.ts
 @@ -10,6 +10,7 @@ import {
@@ -48009,7 +48009,7 @@ index f927cb8bcea..e8bc3723806 100644
        this.pendingQuitAndInstallTimer ||
        this.quitAndInstallInProgress ||
 diff --git a/src/main/updater/lifecycle/updater-setup.ts b/src/main/updater/lifecycle/updater-setup.ts
-index b93d981e136..18d35ce66d9 100644
+index 339963c749e..fefb7f2aed9 100644
 --- a/src/main/updater/lifecycle/updater-setup.ts
 +++ b/src/main/updater/lifecycle/updater-setup.ts
 @@ -36,7 +36,7 @@ import type {
@@ -48021,7 +48021,7 @@ index b93d981e136..18d35ce66d9 100644
  
  export type UpdaterSetupOptions = {
    getMainWindow?: () => BrowserWindow | null
-@@ -223,16 +223,14 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
+@@ -224,16 +224,14 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
        Object.assign(autoUpdater, { installDirectory })
      }
  
@@ -48059,11 +48059,11 @@ index a0b8f9dd171..315c07b8ec4 100644
  export type UpdateInstallMode =
    | 'interactive'
 diff --git a/src/main/updater/lifecycle/windows-update-install-directory.ts b/src/main/updater/lifecycle/windows-update-install-directory.ts
-index 7f7f9865d5e..760448c361d 100644
+index 7e804ff83f9..c0411e11c4e 100644
 --- a/src/main/updater/lifecycle/windows-update-install-directory.ts
 +++ b/src/main/updater/lifecycle/windows-update-install-directory.ts
-@@ -1,13 +1,19 @@
- import { readdirSync } from 'node:fs'
+@@ -2,13 +2,19 @@ import { readdirSync } from 'node:fs'
+ import { tmpdir } from 'node:os'
  import { win32 } from 'node:path'
  
 -const UNINSTALLER_NAME = 'Uninstall Orca.exe'
@@ -48084,7 +48084,7 @@ index 7f7f9865d5e..760448c361d 100644
    'icudtl.dat',
    'license.electron.txt',
    'licenses.chromium.html',
-@@ -26,7 +32,9 @@ function isDedicatedOrcaInstallDirectory(directory: string): boolean {
+@@ -27,7 +33,9 @@ function isDedicatedOrcaInstallDirectory(directory: string): boolean {
    }
    try {
      const entries = readdirSync(directory, { withFileTypes: true })
@@ -48194,7 +48194,7 @@ index 74ae898b01e..0d52d9e5a51 100644
    })
  })
 diff --git a/src/main/updater/releases/updater-latest-stable-release.ts b/src/main/updater/releases/updater-latest-stable-release.ts
-index 4e2d87b7dbb..714f3843096 100644
+index 50c26d4b84d..56c8727bd01 100644
 --- a/src/main/updater/releases/updater-latest-stable-release.ts
 +++ b/src/main/updater/releases/updater-latest-stable-release.ts
 @@ -1,5 +1,9 @@
@@ -48205,7 +48205,7 @@ index 4e2d87b7dbb..714f3843096 100644
 +  MAIN_RELEASE_REPO,
 +  normalizeTagToVersion
 +} from '../../../shared/updater/release-channel'
- import { isPrereleaseVersion, isValidVersion } from './updater-fallback'
+ import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
  import {
    getPlatformManifestStatus,
 @@ -9,7 +13,7 @@ import {
@@ -48241,10 +48241,10 @@ index 4e2d87b7dbb..714f3843096 100644
        return null
      }
 diff --git a/src/main/updater/releases/updater-pinned-remote-target.ts b/src/main/updater/releases/updater-pinned-remote-target.ts
-index 38bdfa1476a..459eb2c8bb0 100644
+index c875aea0834..c5e165e5b20 100644
 --- a/src/main/updater/releases/updater-pinned-remote-target.ts
 +++ b/src/main/updater/releases/updater-pinned-remote-target.ts
-@@ -138,7 +138,7 @@ export async function isPinnedInstallAllowedByDelay(options: {
+@@ -94,7 +94,7 @@ export async function isPinnedInstallAllowedByDelay(options: {
      now,
      { platform: options.hostPlatform, requiredAsset, signal: options.signal }
    )
@@ -48631,10 +48631,10 @@ index a8449166144..6a1cba02ea7 100644
 +  return getGenericUpdateFeedOptions(LATEST_RELEASE_FEED_URL)
 +}
 diff --git a/src/main/window/createMainWindow.ts b/src/main/window/createMainWindow.ts
-index fc1704db56b..ad8870c9215 100644
+index a829c09c31d..6b978787a49 100644
 --- a/src/main/window/createMainWindow.ts
 +++ b/src/main/window/createMainWindow.ts
-@@ -53,6 +53,7 @@ import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/a
+@@ -54,6 +54,7 @@ import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/a
  import { installNativeUnloadCoordinator } from './renderer-relays/native-unload-coordinator'
  import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from './web-contents-listener-budget'
  import { setUnreadDockBadgeCount } from '../dock/unread-badge'
@@ -48642,7 +48642,7 @@ index fc1704db56b..ad8870c9215 100644
  
  export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowLoadObserver): void {
    installRendererHangStackPolicy(
-@@ -131,7 +132,7 @@ export function createMainWindow(
+@@ -132,7 +133,7 @@ export function createMainWindow(
      ...(savedBounds ? { x: savedBounds.x, y: savedBounds.y } : {}),
      minWidth: MIN_WIDTH,
      minHeight: MIN_HEIGHT,
@@ -48651,7 +48651,7 @@ index fc1704db56b..ad8870c9215 100644
      show: false,
      // Deliver the app-activating click on macOS instead of requiring a second click.
      acceptFirstMouse: true,
-@@ -176,6 +177,10 @@ export function createMainWindow(
+@@ -177,6 +178,10 @@ export function createMainWindow(
      }
    })
    rememberWindowMaterial(mainWindow, windowMaterial)
@@ -48923,10 +48923,10 @@ index 00000000000..54b265faf77
 +  )
 +}
 diff --git a/src/renderer/src/components/native-chat/pane/actions/use-native-chat-context-menu.tsx b/src/renderer/src/components/native-chat/pane/actions/use-native-chat-context-menu.tsx
-index 8054575b05b..39de83a7ccd 100644
+index 59269dec123..d6ccccdd05c 100644
 --- a/src/renderer/src/components/native-chat/pane/actions/use-native-chat-context-menu.tsx
 +++ b/src/renderer/src/components/native-chat/pane/actions/use-native-chat-context-menu.tsx
-@@ -54,6 +54,8 @@ import type { NativeChatMessageListHandle } from '../../messages/actions/use-nat
+@@ -55,6 +55,8 @@ import type { NativeChatMessageListHandle } from '../../messages/actions/use-nat
  import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
  import { useNativeChatStandaloneMenu } from './use-native-chat-standalone-menu'
  import type { NativeChatSessionMenuSource } from './use-native-chat-session-context-actions'
@@ -48935,7 +48935,7 @@ index 8054575b05b..39de83a7ccd 100644
  
  type NativeChatContextMenuState = {
    open: boolean
-@@ -102,6 +104,9 @@ export type NativeChatContextMenuActions = {
+@@ -103,6 +105,9 @@ export type NativeChatContextMenuActions = {
    onToggleExpand: () => void
    canContinueAgentSessionInNewSession: boolean
    onContinueAgentSessionInNewSession: () => void
@@ -48945,7 +48945,7 @@ index 8054575b05b..39de83a7ccd 100644
    onCopyAgentSessionContext: () => void
    onSetTitle: () => void
    canClearPaneTitle: boolean
-@@ -124,6 +129,8 @@ export const emptyNativeChatContextMenuActions: Omit<NativeChatContextMenuAction
+@@ -125,6 +130,8 @@ export const emptyNativeChatContextMenuActions: Omit<NativeChatContextMenuAction
    onToggleExpand: () => {},
    canContinueAgentSessionInNewSession: false,
    onContinueAgentSessionInNewSession: () => {},
@@ -48954,7 +48954,7 @@ index 8054575b05b..39de83a7ccd 100644
    onCopyAgentSessionContext: () => {},
    onSetTitle: () => {},
    canClearPaneTitle: false,
-@@ -329,6 +336,10 @@ export function useNativeChatContextMenu({
+@@ -330,6 +337,10 @@ export function useNativeChatContextMenu({
                    ) : null}
                  </DropdownMenuItem>
                ) : null}
@@ -49878,11 +49878,11 @@ index 00000000000..f55d631f6b7
 +    : null
 +}
 diff --git a/src/renderer/src/components/tab-bar/terminal-tabs/SortableTabContextMenu.fixture.tsx b/src/renderer/src/components/tab-bar/terminal-tabs/SortableTabContextMenu.fixture.tsx
-index 09e85bd1899..168291accc9 100644
+index df6695c5754..50e2084f58a 100644
 --- a/src/renderer/src/components/tab-bar/terminal-tabs/SortableTabContextMenu.fixture.tsx
 +++ b/src/renderer/src/components/tab-bar/terminal-tabs/SortableTabContextMenu.fixture.tsx
-@@ -1,48 +1,98 @@
- import { useEffect, useRef } from 'react'
+@@ -1,9 +1,90 @@
++import { useEffect, useRef } from 'react'
  import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 +import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 +import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
@@ -49970,53 +49970,18 @@ index 09e85bd1899..168291accc9 100644
 +  )
 +}
  
- export const open = defineFixture({
-   width: 360,
--  render: function MenuFixture() {
--    const trigger = useRef<HTMLButtonElement>(null)
--    useEffect(() => {
--      trigger.current?.dispatchEvent(
--        new MouseEvent('contextmenu', { bubbles: true, clientX: 16, clientY: 8 })
--      )
--    }, [])
--    return (
--      <div className="relative h-[420px] overflow-hidden bg-background">
--        <FixtureCodeBackdrop />
--        <ContextMenu>
--          <ContextMenuTrigger asChild>
--            <button ref={trigger}>Tab</button>
--          </ContextMenuTrigger>
--          <SortableTabContextMenu
--            open
--            tab={{ id: 'tab-1', worktreeId: 'wt-1', color: null }}
--            unifiedTabId="tab-1"
--            groupId="group-1"
--            isActive
--            tabCount={3}
--            hasTabsToRight
--            hasTabsToLeft={false}
--            isPinned={false}
--            onActivate={noop}
--            onClose={noop}
--            onCloseOthers={noop}
--            onCloseToRight={noop}
--            onCloseToLeft={noop}
--            onRenameOpen={noop}
--            onSetTabColor={noop}
--            onTogglePin={noop}
--          />
--        </ContextMenu>
--      </div>
--    )
--  }
-+  render: () => <MenuFixture />
-+})
+ function makeMenuFixture(color: string | null) {
+   return defineFixture({
+@@ -51,3 +132,9 @@ function makeMenuFixture(color: string | null) {
+ 
+ export const open = makeMenuFixture(null)
+ export const openWithSelectedEndColor = makeMenuFixture('#14b8a6')
 +
 +export const cliSession = defineFixture({
 +  width: 360,
 +  store: runningCliTab,
 +  render: () => <MenuFixture />
- })
++})
 diff --git a/src/renderer/src/components/terminal-pane/chat/TerminalPaneNativeChatPortal.tsx b/src/renderer/src/components/terminal-pane/chat/TerminalPaneNativeChatPortal.tsx
 index 7e1c1594908..133ee5480af 100644
 --- a/src/renderer/src/components/terminal-pane/chat/TerminalPaneNativeChatPortal.tsx
@@ -50147,20 +50112,20 @@ index 7974cbb52b2..64f8318947b 100644
          <GitFork />
          {t('auto.components.terminal.pane.TerminalContextMenu.8a7ddb8b8a', 'Fork Agent Session…')}
 diff --git a/src/renderer/src/components/terminal-pane/controller/TerminalPaneSurface.tsx b/src/renderer/src/components/terminal-pane/controller/TerminalPaneSurface.tsx
-index 528cc7f72a7..a98b8227890 100644
+index da0473da86f..d6b55fc2afb 100644
 --- a/src/renderer/src/components/terminal-pane/controller/TerminalPaneSurface.tsx
 +++ b/src/renderer/src/components/terminal-pane/controller/TerminalPaneSurface.tsx
-@@ -26,6 +26,9 @@ import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/wo
- import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+@@ -28,6 +28,9 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
  import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
  import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
+ import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 +import { forkPaneSessionInCli } from '../session-fork/terminal-pane-cli-session-fork'
 +import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 +import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
  import { useTranslate } from '@/i18n/use-translate'
  
  const TerminalContextMenu = lazy(() => import('../context-menu/TerminalContextMenu'))
-@@ -49,6 +52,7 @@ export function TerminalPaneSurface({
+@@ -51,6 +54,7 @@ export function TerminalPaneSurface({
      contextMenu,
      contextMenuCanContinueInNewSession,
      contextMenuCanResumeInChat,
@@ -50168,7 +50133,7 @@ index 528cc7f72a7..a98b8227890 100644
      contextMenuCanToggleChat,
      contextMenuIsChatView,
      cwd,
-@@ -124,6 +128,19 @@ export function TerminalPaneSurface({
+@@ -142,6 +146,19 @@ export function TerminalPaneSurface({
    if (contextMenu.open && !hasOpenedContextMenu) {
      setHasOpenedContextMenu(true)
    }
@@ -50188,7 +50153,7 @@ index 528cc7f72a7..a98b8227890 100644
  
    return (
      <>
-@@ -232,6 +249,7 @@ export function TerminalPaneSurface({
+@@ -253,6 +270,7 @@ export function TerminalPaneSurface({
              canContinueAgentSessionInNewSession={contextMenuCanContinueInNewSession}
              onContinueAgentSessionInNewSession={contextMenu.onContinueAgentSessionInNewSession}
              onForkAgentSession={() => void contextMenu.onForkAgentSession()}
@@ -50390,10 +50355,10 @@ index 00000000000..ad7a94812a7
 +  }
 +}
 diff --git a/src/renderer/src/i18n/en-runtime-required.json b/src/renderer/src/i18n/en-runtime-required.json
-index 93fd8d2eb14..f547c5e18e9 100644
+index ecaa482fef4..9427d12cb5b 100644
 --- a/src/renderer/src/i18n/en-runtime-required.json
 +++ b/src/renderer/src/i18n/en-runtime-required.json
-@@ -4305,11 +4305,14 @@
+@@ -4391,11 +4391,14 @@
        "rateLimitedSoon": "GitHub rate limit reached. Try again in a few minutes.",
        "rateLimitedSoonSignedOut": "GitHub rate limit reached. Try again in a few minutes, or run `gh auth login` so Orca can use your account's higher limit.",
        "releaseListFailed": "Could not list {{channel}} builds (HTTP {{status}}).",
@@ -50465,10 +50430,10 @@ index 0c97bd991fe..1353eff4297 100644
    return value
  }
 diff --git a/src/renderer/src/i18n/locales/en.json b/src/renderer/src/i18n/locales/en.json
-index bc5b3344d96..9c9ffbceb88 100644
+index 255e8a083da..d26bff2acf8 100644
 --- a/src/renderer/src/i18n/locales/en.json
 +++ b/src/renderer/src/i18n/locales/en.json
-@@ -15889,7 +15889,8 @@
+@@ -16236,7 +16236,8 @@
              "clipboardStagingUnavailable": "Could not copy the file because Orca's temporary storage is unavailable",
              "revealInFinder": "Reveal in Finder",
              "openContainingFolder": "Open Containing Folder",
@@ -50478,7 +50443,7 @@ index bc5b3344d96..9c9ffbceb88 100644
            },
            "FileExplorerToolbar": {
              "d238264654": "Show Git Ignored Files",
-@@ -16016,10 +16017,10 @@
+@@ -16363,10 +16364,10 @@
              "a69ee1bd0e": "files to include"
            },
            "SearchHeader": {
@@ -50491,33 +50456,33 @@ index bc5b3344d96..9c9ffbceb88 100644
            },
            "SearchQueryRow": {
              "queryLabel": "Search files",
-@@ -25356,6 +25357,11 @@
-         "sentNotesStillListed": "Notes sent, but they're still in the list.",
+@@ -25941,6 +25942,11 @@
          "removeSentNotes": "Remove"
        }
-+    },
+     },
 +    "aiVaultSessionRow": {
 +      "resumeInNewCliSplitRight": "Split right",
 +      "resumeInNewCliSplitDown": "Split down",
 +      "resumeInNewCliNewTab": "New tab"
-     }
-   },
-   "dashboardPopout": {
-@@ -27106,6 +27112,9 @@
++    },
+     "integrations": {
+       "linear": {
+         "disconnectFailed": "Couldn't disconnect Linear.",
+@@ -27818,6 +27824,9 @@
        "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
        "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
        "daemonProtocolDowngrade": "This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.",
 +      "updateApiRateLimited": "GitHub's update API is rate-limited right now. Try again in a few minutes, or run `gh auth login` so Orca can use your account's higher limit.",
 +      "updateApiRateLimitedSignedIn": "GitHub's update API is rate-limited right now. Try again when the quota resets.",
 +      "releaseListRateLimited": "GitHub's update API is rate-limited right now.",
-       "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS and Windows.",
+       "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS, Windows, and Linux.",
        "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
        "linuxPackageMissing": "The downloaded package is no longer in the update cache. Download the update again, or get it from the official release page.",
 diff --git a/src/renderer/src/i18n/locales/zh.json b/src/renderer/src/i18n/locales/zh.json
-index 34e4aadcc8d..345a78fb23c 100644
+index ad327d69be9..fc4182457da 100644
 --- a/src/renderer/src/i18n/locales/zh.json
 +++ b/src/renderer/src/i18n/locales/zh.json
-@@ -14549,6 +14549,7 @@
+@@ -14510,6 +14510,7 @@
              "c2112579f6": "下载",
              "7ac885bd2f": "下载文件夹",
              "dd112c81d2": "在 Orca 浏览器中打开",
@@ -50525,7 +50490,7 @@ index 34e4aadcc8d..345a78fb23c 100644
              "1bb9be455c": "添加为项目...",
              "0fec99bfd7": "创建副本",
              "f61af83316": "新建文件夹",
-@@ -14696,10 +14697,10 @@
+@@ -14657,10 +14658,10 @@
              "a69ee1bd0e": "要包含的文件"
            },
            "SearchHeader": {
@@ -50538,7 +50503,7 @@ index 34e4aadcc8d..345a78fb23c 100644
            },
            "SearchQueryRow": {
              "queryLabel": "搜索文件",
-@@ -23718,6 +23719,11 @@
+@@ -23756,6 +23757,11 @@
          "sentNotesStillListed": "备注已发送，但仍在列表中。",
          "removeSentNotes": "移除"
        }
@@ -50550,7 +50515,7 @@ index 34e4aadcc8d..345a78fb23c 100644
      }
    },
    "dashboardPopout": {
-@@ -26202,6 +26208,9 @@
+@@ -26288,6 +26294,9 @@
        "releaseNotReady": "此设备暂时还无法获取更新的版本。请稍后再检查",
        "updateServerUnreachable": "无法连接更新服务器。请几分钟后重试",
        "daemonProtocolDowngrade": "此版本使用的终端服务可能比当前 Orca 更旧，在此安装可能会中断已打开的终端和聊天。如仍要使用，请关闭终端和聊天，退出 Orca，然后从其版本发布页面手动安装",
@@ -50671,7 +50636,7 @@ index 00000000000..4b45d339635
 +  void downloadAndOpenRemoteTerminalFile(fileContext, file.filePath)
 +}
 diff --git a/src/shared/ai-vault/resume/ai-vault-resume-command.ts b/src/shared/ai-vault/resume/ai-vault-resume-command.ts
-index 9b83e12b51e..78aa1dcc28a 100644
+index dea36d584b2..3741f751d42 100644
 --- a/src/shared/ai-vault/resume/ai-vault-resume-command.ts
 +++ b/src/shared/ai-vault/resume/ai-vault-resume-command.ts
 @@ -27,6 +27,8 @@ export function buildAiVaultResumeCommand(args: {
@@ -50759,7 +50724,7 @@ index 9b83e12b51e..78aa1dcc28a 100644
    segments.push(args.resumeCommand)
    return segments.join(separator)
  }
-@@ -259,6 +272,20 @@ function buildAgentResumeInvocation(
+@@ -260,6 +273,20 @@ function buildAgentResumeInvocation(
    }
  }
  
@@ -51139,7 +51104,7 @@ index 86ffe0ecff5..e6e71108680 100644
  
    it('routes an installed daily build to the main repo as a prerelease', () => {
 diff --git a/src/shared/updater/release-channel.ts b/src/shared/updater/release-channel.ts
-index 3353c8fe2fb..8eee3753838 100644
+index 011bc877e2a..7c25b533453 100644
 --- a/src/shared/updater/release-channel.ts
 +++ b/src/shared/updater/release-channel.ts
 @@ -2,7 +2,10 @@ import { compareAppVersions, isValidAppVersion } from '../app-lifecycle/identity
@@ -51198,7 +51163,7 @@ index 3353c8fe2fb..8eee3753838 100644
  }
  
 diff --git a/src/shared/updater/updater-failure-copy.ts b/src/shared/updater/updater-failure-copy.ts
-index 6df8245d0a9..580b0cb4fa0 100644
+index 397c78fb9a3..c2248e51b19 100644
 --- a/src/shared/updater/updater-failure-copy.ts
 +++ b/src/shared/updater/updater-failure-copy.ts
 @@ -9,6 +9,12 @@ export const UPDATER_FAILURE_COPY = {
@@ -51211,7 +51176,7 @@ index 6df8245d0a9..580b0cb4fa0 100644
 +    "GitHub's update API is rate-limited right now. Try again when the quota resets.",
 +  // Internal marker for the release-list fallback; callers surface updateApiRateLimited instead.
 +  releaseListRateLimited: "GitHub's update API is rate-limited right now.",
-   channelUnsupportedPlatform: '{{channel}} builds are produced only for macOS and Windows.',
+   channelUnsupportedPlatform: '{{channel}} builds are produced only for macOS, Windows, and Linux.',
    unsignedDevChannel:
      "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
 diff --git a/tests/tools/daemon-relocation-spike/app-inventory.mjs b/tests/tools/daemon-relocation-spike/app-inventory.mjs
