@@ -33,8 +33,13 @@ if ($ymlVersion -ne $pkg.version) {
 }
 
 $versionInfo = (Get-Item -LiteralPath $appExe).VersionInfo
-if ($versionInfo.FileVersion -notlike "$($pkg.version)*") {
-  Fail "Orcs.exe FileVersion '$($versionInfo.FileVersion)' != '$($pkg.version)'"
+# Upstream 1.4.309+ pins the Windows PE FileVersion to major.minor.0 so the exe and the
+# NSIS uninstaller stay byte-identical across patch releases (SignPath signed-PE cache);
+# the full version lives in latest.yml, app.asar, and Add/Remove Programs.
+$versionParts = $pkg.version.Split([char]'.')
+$shortVersion = "$($versionParts[0]).$($versionParts[1]).0"
+if ($versionInfo.FileVersion -notlike "$shortVersion*") {
+  Fail "Orcs.exe FileVersion '$($versionInfo.FileVersion)' != short version '$shortVersion'"
 }
 if ($versionInfo.ProductName -ne 'Orcs') {
   Fail "Orcs.exe ProductName '$($versionInfo.ProductName)' != 'Orcs'"
