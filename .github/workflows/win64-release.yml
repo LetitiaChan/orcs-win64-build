@@ -106,7 +106,34 @@ jobs:
             echo "::warning::Patch did not apply cleanly; retrying with a 3-way merge against $base"
             # 3-way needs the patch's pre-image blobs; FETCH_HEAD is enough, no local ref needed.
             git fetch --depth 1 origin "refs/tags/$base"
-            git apply --3way --verbose ../patches/orcs-win64.patch
+            if ! git apply --3way --verbose ../patches/orcs-win64.patch; then
+              conflicted="$(git diff --name-only --diff-filter=U || true)"
+              if [ -z "$conflicted" ]; then
+                echo "::error::3-way apply failed without conflict markers; see the log above."
+                exit 1
+              fi
+              node ../scripts/merge-json-3way.mjs || true
+              remaining="$(git diff --name-only --diff-filter=U || true)"
+              if [ -n "$remaining" ]; then
+                mkdir -p ../conflict-report
+                echo "$remaining" > ../conflict-report/unresolved-files.txt
+                git diff > ../conflict-report/conflicts.diff || true
+                {
+                  echo "### Patch conflicts on ${{ needs.detect.outputs.tag }}"
+                  echo ""
+                  echo "Unresolved files after the JSON 3-way merge:"
+                  echo ""
+                  while IFS= read -r file; do
+                    echo "- $file"
+                  done < ../conflict-report/unresolved-files.txt
+                  echo ""
+                  echo "Download the patch-conflicts artifact for the full diff."
+                } >> "$GITHUB_STEP_SUMMARY"
+                echo "::error::Orcs patch conflicts on ${{ needs.detect.outputs.tag }}; see the step summary and the patch-conflicts artifact."
+                exit 1
+              fi
+              echo "::notice::Resolved JSON conflicts with the 3-way merge."
+            fi
             {
               echo '### Patch applied with a 3-way merge'
               echo ''
@@ -119,6 +146,15 @@ jobs:
           fi
           cp ../overlay/resources/win32/bin/orcs.cmd resources/win32/bin/orcs.cmd
           node ../scripts/set-package-bin.mjs package.json
+
+      - name: Upload conflict report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: patch-conflicts
+          path: conflict-report/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Setup pnpm
         uses: pnpm/setup@v2
@@ -295,7 +331,7 @@ jobs:
         run: |
           set -euo pipefail
           for number in $(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
-            --search "Win64 build failed for $TAG in:title" --json number --jq '.[].number'); do
+            --search '"Win64 build failed" in:title' --json number --jq '.[].number'); do
             gh issue close "$number" --repo "$GITHUB_REPOSITORY" \
               --comment "Resolved by a successful build: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           done
@@ -323,9 +359,10 @@ jobs:
           body="$(printf 'Run: %s\n\nJob results:\n- detect: %s\n- build: %s\n- publish: %s\n' \
             "$RUN_URL" "$DETECT_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT")"
           existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
-            --search "Win64 build failed for $TAG in:title" --json number --jq '.[0].number // empty')"
+            --search '"Win64 build failed" in:title' --json number --jq '.[0].number // empty')"
           if [ -n "$existing" ]; then
-            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+            printf -v comment_body 'Failure for %s:\n\n%s' "${TAG}" "${body}"
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$comment_body"
           else
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
           fi
