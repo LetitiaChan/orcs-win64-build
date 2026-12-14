@@ -190,6 +190,12 @@ jobs:
         working-directory: source
         run: pwsh -NoProfile -File "$env:GITHUB_WORKSPACE\scripts\verify-win64.ps1"
 
+      - name: Alias the update manifest for stable-channel clients
+        shell: bash
+        working-directory: source
+        # v1.4.309+ clients read stable.yml on Windows; older clients keep reading latest.yml.
+        run: cp dist/latest.yml dist/stable.yml
+
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
@@ -197,6 +203,7 @@ jobs:
           path: |
             source/dist/orcs-windows-setup.exe
             source/dist/latest.yml
+            source/dist/stable.yml
           retention-days: 14
 
       - name: Upload refreshed patch
@@ -251,6 +258,7 @@ jobs:
           gh release create "$RELEASE_TAG" \
             artifacts/orcs-windows-setup.exe \
             artifacts/latest.yml \
+            artifacts/stable.yml \
             --repo "$GITHUB_REPOSITORY" \
             --title "Orcs Win64 ${VERSION}" \
             --notes "Upstream: stablyai/orca ${TAG}
