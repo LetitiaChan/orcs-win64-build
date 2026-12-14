@@ -47330,6 +47330,39 @@ index 5bb5eb99e6a..8e97b0cf86e 100644
    }
    return null
  }
+diff --git a/src/main/filesystem/local-file-io/filesystem-path-containment.ts b/src/main/filesystem/local-file-io/filesystem-path-containment.ts
+index daf708bfd8f..61e12d6fb19 100644
+--- a/src/main/filesystem/local-file-io/filesystem-path-containment.ts
++++ b/src/main/filesystem/local-file-io/filesystem-path-containment.ts
+@@ -148,6 +148,28 @@ export function validateGitRelativeFilePath(worktreePath: string, filePath: stri
+   return normalizedRelativePath
+ }
+ 
++/** Async twin of validateGitRelativeFilePath for IPC handlers that must not block the main process. */
++export async function validateGitRelativeFilePathAsync(
++  worktreePath: string,
++  filePath: string
++): Promise<string> {
++  if (!filePath || filePath.includes('\0') || resolve(filePath) === filePath) {
++    throw new Error('Access denied: invalid git file path')
++  }
++
++  const resolvedFilePath = resolve(worktreePath, filePath)
++  if (!(await isDescendantOrEqualAsync(resolvedFilePath, worktreePath))) {
++    throw new Error('Access denied: git file path escapes the selected worktree')
++  }
++
++  const normalizedRelativePath = relative(worktreePath, resolvedFilePath)
++  if (!normalizedRelativePath) {
++    throw new Error('Access denied: invalid git file path')
++  }
++
++  return normalizedRelativePath
++}
++
+ export function validateFullGitObjectId(value: string, label: string): string {
+   const pattern = /^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/
+   if (!pattern.test(value)) {
 diff --git a/src/main/git/source-control/input-stamps/stamped-git-config-parser.ts b/src/main/git/source-control/input-stamps/stamped-git-config-parser.ts
 index f1c62144493..d1a9e100714 100644
 --- a/src/main/git/source-control/input-stamps/stamped-git-config-parser.ts
@@ -49274,19 +49307,6 @@ index 50c26d4b84d..56c8727bd01 100644
      } catch {
        return null
      }
-diff --git a/src/main/updater/releases/updater-pinned-remote-target.ts b/src/main/updater/releases/updater-pinned-remote-target.ts
-index 61786c5efd5..9e34783abaf 100644
---- a/src/main/updater/releases/updater-pinned-remote-target.ts
-+++ b/src/main/updater/releases/updater-pinned-remote-target.ts
-@@ -95,7 +95,7 @@ export async function isPinnedInstallAllowedByDelay(options: {
-     now,
-     { platform: options.hostPlatform, requiredAsset, signal: options.signal }
-   )
--  const staged = older?.find((entry) => entry.tag === tag)
-+  const staged = older?.tags.find((entry) => entry.tag === tag)
-   return staged !== undefined && isReleaseOldEnough(staged, now - minReleaseAgeMs)
- }
- 
 diff --git a/src/main/updater/releases/updater-prerelease-feed.ts b/src/main/updater/releases/updater-prerelease-feed.ts
 index 9f1c24d1275..a90ef4e381d 100644
 --- a/src/main/updater/releases/updater-prerelease-feed.ts
@@ -49408,10 +49428,10 @@ index 1e4ad8a98d7..982c246ac41 100644
      }
      const version = normalizeTagToVersion(tag)
 diff --git a/src/main/updater/releases/updater-release-feed.ts b/src/main/updater/releases/updater-release-feed.ts
-index c22f38a5701..a98ea779cf4 100644
+index c22f38a5701..a032cccfcd3 100644
 --- a/src/main/updater/releases/updater-release-feed.ts
 +++ b/src/main/updater/releases/updater-release-feed.ts
-@@ -194,17 +194,19 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
+@@ -194,16 +194,11 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
        // The stable fallback would pin the same older-protocol release.
        return holdForDaemonProtocol(releaseTagsResult.daemonProtocolHeldTag, currentVersion)
      }
@@ -49420,25 +49440,19 @@ index c22f38a5701..a98ea779cf4 100644
 -      releaseTagsResult.unavailableReason === 'manifest' &&
 -      !includePrerelease
 -    ) {
-+    // The reason drives retryability and the user-facing copy.
-+    const unavailableReason =
-+      releaseTagsResult.state === 'unavailable' ? releaseTagsResult.unavailableReason : null
-+    if (unavailableReason === 'rate-limited') {
-       throw new ReleaseFeedPreflightError(
+-      throw new ReleaseFeedPreflightError(
 -        'manifest-unavailable',
 -        'default',
 -        'Unable to find latest version on GitHub'
-+        'rate-limited',
-+        isPerfCheck ? 'perf' : includePrerelease ? 'prerelease' : 'default',
-+        'GitHub update API rate limit reached'
-       )
-     }
+-      )
++    // The reason drives retryability and the user-facing copy.
++    const unavailableReason =
++      releaseTagsResult.state === 'unavailable' ? releaseTagsResult.unavailableReason : null
 +    if (unavailableReason === 'manifest' && !includePrerelease) {
 +      throw new ReleaseFeedPreflightError('manifest-unavailable', 'default', 'No latest version')
-+    }
+     }
      if (isPerfCheck || minimumVersion) {
        if (releaseTagsResult.state === 'no-newer') {
-         console.info(
 diff --git a/src/main/updater/releases/updater-release-readiness.ts b/src/main/updater/releases/updater-release-readiness.ts
 index 643b19850c4..d77d44bfe2e 100644
 --- a/src/main/updater/releases/updater-release-readiness.ts
@@ -51848,7 +51862,7 @@ index 00000000000..dc58510ae51
 +})
 diff --git a/src/renderer/src/components/right-sidebar/source-control/nested-repositories/NestedRepositoryGroupSection.tsx b/src/renderer/src/components/right-sidebar/source-control/nested-repositories/NestedRepositoryGroupSection.tsx
 new file mode 100644
-index 00000000000..c1caef1431a
+index 00000000000..d17570ec9c6
 --- /dev/null
 +++ b/src/renderer/src/components/right-sidebar/source-control/nested-repositories/NestedRepositoryGroupSection.tsx
 @@ -0,0 +1,324 @@
@@ -52128,7 +52142,7 @@ index 00000000000..c1caef1431a
 +                      hideBulkActions={filterActive}
 +                      isExecutingBulk={false}
 +                      isCollapsed={collapsedTreeDirs.has(node.key)}
-+                      onToggle={() => toggleTreeDir(node.key)}
++                      onToggleDirectory={toggleTreeDir}
 +                      onRequestDiscardPaths={(_area, paths) =>
 +                        onRequestDiscardPaths(
 +                          group.repository,
