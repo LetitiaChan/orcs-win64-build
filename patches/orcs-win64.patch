@@ -28,7 +28,7 @@ index 7206874410c..00000000000
 -      - dependency-name: '@vscode/ripgrep-universal'
 -    open-pull-requests-limit: 1
 diff --git a/.github/workflows/node-server-tests.yml b/.github/workflows/node-server-tests.yml
-index fbf41f22aae..0d8e74e0b39 100644
+index 7026f357b99..cd0e854baef 100644
 --- a/.github/workflows/node-server-tests.yml
 +++ b/.github/workflows/node-server-tests.yml
 @@ -241,6 +241,7 @@ jobs:
@@ -51,10 +51,10 @@ index fbf41f22aae..0d8e74e0b39 100644
            git worktree add --detach "$RUNNER_TEMP/bun-orcad-source" "$BUN_ORCAD_COMMIT"
            pnpm --dir "$RUNNER_TEMP/bun-orcad-source" install --frozen-lockfile --ignore-scripts
 diff --git a/.github/workflows/pr.yml b/.github/workflows/pr.yml
-index ef6e88f679f..b664e318ea7 100644
+index 642828df38b..8b1e361c3ef 100644
 --- a/.github/workflows/pr.yml
 +++ b/.github/workflows/pr.yml
-@@ -1226,7 +1226,7 @@ jobs:
+@@ -1250,7 +1250,7 @@ jobs:
        - name: Smoke packaged Windows PTY native capability
          id: win-pty-smoke
          background: true
@@ -64,10 +64,10 @@ index ef6e88f679f..b664e318ea7 100644
        - name: Smoke packaged CLI
          run: node config/scripts/desktop-distribution/runtime-verification/smoke-packaged-cli.mjs --app-dir=dist/win-unpacked
 diff --git a/.github/workflows/release-cut.yml b/.github/workflows/release-cut.yml
-index e19b16df215..4f96b4954df 100644
+index 95ab5e76284..466c179c687 100644
 --- a/.github/workflows/release-cut.yml
 +++ b/.github/workflows/release-cut.yml
-@@ -1740,8 +1740,8 @@ jobs:
+@@ -1748,8 +1748,8 @@ jobs:
                $list.Add($relative)
              }
  
@@ -78,7 +78,7 @@ index e19b16df215..4f96b4954df 100644
            }
            if (-not ($list | Where-Object { $_ -like '*conpty_console_list.node' })) {
              throw 'node-pty conpty_console_list.node was not staged; this is the file from issue #7785.'
-@@ -2645,10 +2645,10 @@ jobs:
+@@ -2668,10 +2668,10 @@ jobs:
  
            $expectedFiles = @()
            if ($env:SIGN_X64 -eq 'true') {
@@ -91,7 +91,7 @@ index e19b16df215..4f96b4954df 100644
            }
            foreach ($expected in $expectedFiles) {
              if (-not (Test-Path -LiteralPath $expected -PathType Leaf)) {
-@@ -3182,7 +3182,7 @@ jobs:
+@@ -3205,7 +3205,7 @@ jobs:
  
              $root = Resolve-Path $extractDir
              $targets = @(Get-Content $listFile)
@@ -100,7 +100,7 @@ index e19b16df215..4f96b4954df 100644
                if ($targets -notcontains $requiredTarget) { $targets += $requiredTarget }
              }
  
-@@ -3195,13 +3195,13 @@ jobs:
+@@ -3218,13 +3218,13 @@ jobs:
                $actual = (Get-FileHash -LiteralPath $signedUninstaller -Algorithm SHA256).Hash.ToLowerInvariant()
                $signature = Get-AuthenticodeSignature -FilePath $signedUninstaller
                $subject = if ($null -eq $signature.SignerCertificate) { '<none>' } else { $signature.SignerCertificate.Subject }
@@ -397,7 +397,7 @@ index 00000000000..9ef216846dc
 +  - `47622611817` — v1.4.291 产品补丁成功（83 文件）
 +  - `47627663635` — v1.4.291 本地全量补丁成功（119 文件，当前最新）
 diff --git a/README.md b/README.md
-index d6df665073b..c499a8f0df9 100644
+index b2d12e793d8..e5fd5a4f91a 100644
 --- a/README.md
 +++ b/README.md
 @@ -1,5 +1,5 @@
@@ -1954,7 +1954,7 @@ index 7ad26909b13..b5984109672 100644
      let cli_path: PathBuf = resources_directory
          .join("app.asar.unpacked")
 diff --git a/package.json b/package.json
-index 2e008e078f0..db0a0dc0c85 100644
+index 124b56ea298..4e1f68ad709 100644
 --- a/package.json
 +++ b/package.json
 @@ -6,7 +6,8 @@
@@ -48776,7 +48776,7 @@ index e8fa949620d..c317ec155fb 100644
  
  export async function readNestedRepoGitignoreRules(args: {
 diff --git a/src/main/startup/gpu-recovery/gpu-lifecycle.ts b/src/main/startup/gpu-recovery/gpu-lifecycle.ts
-index a54b2de5295..74c0c5b12d1 100644
+index 40572ce47e7..7d2f527d9f4 100644
 --- a/src/main/startup/gpu-recovery/gpu-lifecycle.ts
 +++ b/src/main/startup/gpu-recovery/gpu-lifecycle.ts
 @@ -1,5 +1,6 @@
@@ -48786,7 +48786,7 @@ index a54b2de5295..74c0c5b12d1 100644
  import { relaunchAppIfPossible } from '../quit/app-relaunch'
  import { destroySystemTray } from '../../tray/system-tray'
  import { applyGpuFallbackCommandLineSwitches } from './gpu-fallback-switches'
-@@ -84,7 +85,7 @@ export function createGpuCrashDiagnosticsRecorder(): LazyGpuCrashDiagnosticsReco
+@@ -85,7 +86,7 @@ export function createGpuCrashDiagnosticsRecorder(): LazyGpuCrashDiagnosticsReco
  export function updateGpuAccelerationAboutPanel(): void {
    app.setAboutPanelOptions(
      createGpuAccelerationAboutPanelOptions({
@@ -49054,10 +49054,10 @@ index c560c0b641a..dbb2c77d83c 100644
        this.pendingQuitAndInstallTimer ||
        this.quitAndInstallInProgress ||
 diff --git a/src/main/updater/lifecycle/updater-setup.ts b/src/main/updater/lifecycle/updater-setup.ts
-index 339963c749e..fefb7f2aed9 100644
+index c89093b3f21..ff4803da5ce 100644
 --- a/src/main/updater/lifecycle/updater-setup.ts
 +++ b/src/main/updater/lifecycle/updater-setup.ts
-@@ -36,7 +36,7 @@ import type {
+@@ -38,7 +38,7 @@ import type {
    UpdateInstallMode,
    UpdateInstallTrigger
  } from './updater-state'
@@ -49066,7 +49066,7 @@ index 339963c749e..fefb7f2aed9 100644
  
  export type UpdaterSetupOptions = {
    getMainWindow?: () => BrowserWindow | null
-@@ -224,16 +224,14 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
+@@ -226,16 +226,14 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
        Object.assign(autoUpdater, { installDirectory })
      }
  
@@ -49515,27 +49515,27 @@ index 1bbd080940c..5f144edb153 100644
 +  return getGenericUpdateFeedOptions(LATEST_RELEASE_FEED_URL)
 +}
 diff --git a/src/main/window/createMainWindow.ts b/src/main/window/createMainWindow.ts
-index c3cc54c710e..d406b8576cb 100644
+index 6bc8ea90c5b..93e2b8793a6 100644
 --- a/src/main/window/createMainWindow.ts
 +++ b/src/main/window/createMainWindow.ts
-@@ -60,6 +60,7 @@ import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/a
+@@ -46,6 +46,7 @@ import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/a
  import { installNativeUnloadCoordinator } from './renderer-relays/native-unload-coordinator'
- import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from './web-contents-listener-budget'
+ import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './electron-emitter-listener-budget'
  import { setUnreadDockBadgeCount } from '../dock/unread-badge'
 +import { getProductDisplayName } from '../../shared/app-lifecycle/identity/product-display-name'
  
  export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowLoadObserver): void {
    installRendererHangStackPolicy(
-@@ -144,7 +145,7 @@ export function createMainWindow(
+@@ -130,7 +131,7 @@ export function createMainWindow(
      ...(savedBounds ? { x: savedBounds.x, y: savedBounds.y } : {}),
      minWidth: MIN_WIDTH,
      minHeight: MIN_HEIGHT,
 -    title: opts?.title ?? 'Orca',
 +    title: opts?.title ?? getProductDisplayName(process.platform),
      show: false,
-     // Deliver the app-activating click on macOS instead of requiring a second click.
-     acceptFirstMouse: true,
-@@ -191,6 +192,10 @@ export function createMainWindow(
+     // Save menu-bar space on Windows/Linux; Alt reveals it and macOS uses the system menu.
+     autoHideMenuBar: true,
+@@ -160,6 +161,10 @@ export function createMainWindow(
    if (hasNativeTitleBarOverlay) {
      installTitleBarOverlaySync(mainWindow)
    }
@@ -49543,54 +49543,16 @@ index c3cc54c710e..d406b8576cb 100644
 +  mainWindow.on('page-title-updated', (event) => {
 +    event.preventDefault()
 +  })
-   mainWindow.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
-   mainWindow.webContents.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
+   mainWindow.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
+   mainWindow.webContents.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
    const rendererWebContentsId = mainWindow.webContents.id
-diff --git a/src/main/window/dashboard-popout-window.ts b/src/main/window/dashboard-popout-window.ts
-index e94f737a38e..093dd722edf 100644
---- a/src/main/window/dashboard-popout-window.ts
-+++ b/src/main/window/dashboard-popout-window.ts
-@@ -15,6 +15,7 @@ import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-win
- import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
- import { isMacAppPasteInput } from './editing/mac-app-paste-input'
- import { sendAppMenuPasteRequest } from './editing/app-menu-paste-request'
-+import { rebrandProductText } from '../../shared/app-lifecycle/identity/product-display-name'
- 
- const MIN_WIDTH = 480
- const MIN_HEIGHT = 360
-@@ -122,7 +123,10 @@ export function createOrFocusDashboardPopout(
-     ...(savedBounds ? { x: savedBounds.x, y: savedBounds.y } : {}),
-     minWidth: MIN_WIDTH,
-     minHeight: MIN_HEIGHT,
--    title: translateMain('native.dialog.dashboardTitle', 'Orca Agent Dashboard'),
-+    title: rebrandProductText(
-+      translateMain('native.dialog.dashboardTitle', 'Orca Agent Dashboard'),
-+      process.platform
-+    ),
-     show: false,
-     autoHideMenuBar: true,
-     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
-@@ -222,7 +226,12 @@ export function createOrFocusDashboardPopout(
-   })
-   const updateTitle = (): void => {
-     if (!window.isDestroyed()) {
--      window.setTitle(translateMain('native.dialog.dashboardTitle', 'Orca Agent Dashboard'))
-+      window.setTitle(
-+        rebrandProductText(
-+          translateMain('native.dialog.dashboardTitle', 'Orca Agent Dashboard'),
-+          process.platform
-+        )
-+      )
-     }
-   }
-   mainI18n.on('languageChanged', updateTitle)
 diff --git a/src/main/window/main-window/main-window-close-lifecycle.ts b/src/main/window/main-window/main-window-close-lifecycle.ts
-index 3516f6f73f4..6299d8b4a37 100644
+index ee49aaf573f..60d6b006a5b 100644
 --- a/src/main/window/main-window/main-window-close-lifecycle.ts
 +++ b/src/main/window/main-window/main-window-close-lifecycle.ts
-@@ -11,6 +11,10 @@ import type { MainWindowStateLifecycle } from './main-window-state-lifecycle'
- import { syncWindowChrome } from './main-window-visual-lifecycle'
- import type { TitleBarOverlayColors } from '../presentation/window-title-bar-overlay'
+@@ -13,6 +13,10 @@ import type { CreateMainWindowOptions } from './main-window-contracts'
+ import type { MainWindowFocusLifecycle } from './main-window-focus-lifecycle'
+ import type { MainWindowStateLifecycle } from './main-window-state-lifecycle'
  import { consumeUserQuitWindowClose } from './user-quit-window-close'
 +import {
 +  getProductDisplayName,
@@ -49599,7 +49561,7 @@ index 3516f6f73f4..6299d8b4a37 100644
  import {
    getWindowCloseInFlight,
    settleRendererPreparationBeforeClose,
-@@ -137,10 +141,10 @@ export function installMainWindowCloseLifecycle(args: {
+@@ -131,10 +135,10 @@ export function installMainWindowCloseLifecycle(args: {
      if (nativeSettings && nativeSettings.getUI().trayMinimizeNoticeShown !== true) {
        try {
          new Notification({
@@ -49614,49 +49576,64 @@ index 3516f6f73f4..6299d8b4a37 100644
            )
          }).show()
        } catch {
-diff --git a/src/main/window/workspace-space-window.ts b/src/main/window/workspace-space-window.ts
-index d1be0d21d80..8f73fa509d0 100644
---- a/src/main/window/workspace-space-window.ts
-+++ b/src/main/window/workspace-space-window.ts
-@@ -12,6 +12,7 @@ import type { UIZoomDirection } from '../../shared/app-lifecycle/windows/ui-zoom
- import type { KeybindingOverrides } from '../../shared/keybindings/types'
- import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
- import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
-+import { rebrandProductText } from '../../shared/app-lifecycle/identity/product-display-name'
+diff --git a/src/main/window/ownership/secondary-full-window-opener.ts b/src/main/window/ownership/secondary-full-window-opener.ts
+index 6d4d9bdb982..6a53bb89f20 100644
+--- a/src/main/window/ownership/secondary-full-window-opener.ts
++++ b/src/main/window/ownership/secondary-full-window-opener.ts
+@@ -13,6 +13,7 @@ import {
+ } from '../../../shared/window-ownership/window-claims'
+ import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
+ import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
++import { getProductDisplayName } from '../../../shared/app-lifecycle/identity/product-display-name'
+ import { translateMain } from '../../i18n/main-i18n'
+ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+ import { openAppWindow } from '../app-window-factory'
+@@ -188,7 +189,7 @@ export function createSecondaryFullWindowOpener(deps: {
+     const trimmedTitle = params.title?.trim()
+     const resolvedTitle = trimmedTitle
+       ? translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: trimmedTitle })
+-      : 'Orca'
++      : getProductDisplayName(process.platform)
+     const win = openAppWindow({
+       kind: params.kind,
+       windowKey: params.windowKey,
+diff --git a/src/main/window/window-title-status.ts b/src/main/window/window-title-status.ts
+index eee477f7112..cdc03200b69 100644
+--- a/src/main/window/window-title-status.ts
++++ b/src/main/window/window-title-status.ts
+@@ -11,6 +11,7 @@ import { mainProcessState } from '../startup/main-process-state'
+ import { appWindowByKey, fullAppWindows, onAppWindowsChanged } from './app-window-registry'
+ import { ownerOfTab } from './app-window-routing'
+ import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
++import { getProductDisplayName } from '../../shared/app-lifecycle/identity/product-display-name'
+ import {
+   WindowTitleStatusCoordinator,
+   classifyAgentPayloadTitleStatus,
+@@ -62,7 +63,7 @@ export const clearWindowTitleAgentStatus = (paneKey: string): void =>
  
- let spaceWindow: BrowserWindow | null = null
+ const formatFullWindowBaseTitle = (windowKey: string, ownedTitle: string): string =>
+   windowKey === MAIN_WINDOW_KEY || !ownedTitle || ownedTitle === windowKey
+-    ? 'Orca'
++    ? getProductDisplayName(process.platform)
+     : translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: ownedTitle })
  
-@@ -58,7 +59,10 @@ export function createOrFocusWorkspaceSpaceWindow(
-     height: 820,
-     minWidth: 700,
-     minHeight: 520,
--    title: translateMain('native.dialog.spaceTitle', 'Orca Space Beta'),
-+    title: rebrandProductText(
-+      translateMain('native.dialog.spaceTitle', 'Orca Space Beta'),
-+      process.platform
-+    ),
-     show: false,
-     autoHideMenuBar: true,
-     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
-@@ -96,7 +100,12 @@ export function createOrFocusWorkspaceSpaceWindow(
-   })
-   const updateTitle = (): void => {
-     if (!window.isDestroyed()) {
--      window.setTitle(translateMain('native.dialog.spaceTitle', 'Orca Space Beta'))
-+      window.setTitle(
-+        rebrandProductText(
-+          translateMain('native.dialog.spaceTitle', 'Orca Space Beta'),
-+          process.platform
-+        )
-+      )
-     }
-   }
-   mainI18n.on('languageChanged', updateTitle)
+ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dispose(): void } {
+@@ -81,7 +82,9 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
+     getBaseTitle: (windowKey) =>
+       formatFullWindowBaseTitle(windowKey, runtime.windowOwnership.describeWindowTitle(windowKey)),
+     getAllBaseTitles: () => {
+-      const titles = new Map<string, string>([[MAIN_WINDOW_KEY, 'Orca']])
++      const titles = new Map<string, string>([
++        [MAIN_WINDOW_KEY, getProductDisplayName(process.platform)]
++      ])
+       for (const [windowKey, ownedTitle] of runtime.windowOwnership.describeAllWindowTitles()) {
+         titles.set(windowKey, formatFullWindowBaseTitle(windowKey, ownedTitle))
+       }
 diff --git a/src/preload/api/source-control/git-bridge.ts b/src/preload/api/source-control/git-bridge.ts
-index 60d1077104d..b4a7e804b74 100644
+index fb5908865d1..0c5a708fe0f 100644
 --- a/src/preload/api/source-control/git-bridge.ts
 +++ b/src/preload/api/source-control/git-bridge.ts
-@@ -29,6 +29,7 @@ import type {
+@@ -30,6 +30,7 @@ import type {
    GitHistoryResult
  } from '../../../shared/git/history/git-history-types'
  import type { PreloadApi } from '../../api-types'
@@ -49664,7 +49641,7 @@ index 60d1077104d..b4a7e804b74 100644
  
  type AbortArgs = { worktreePath: string; connectionId?: string } & GitAbortOperationRequest
  
-@@ -103,6 +104,24 @@ export const gitApi = {
+@@ -104,6 +105,24 @@ export const gitApi = {
    rebaseAutoStash: (args: { worktreePath: string; connectionId?: string }): Promise<boolean> =>
      ipcRenderer.invoke('git:rebaseAutoStash', args),
    diff: (args: Parameters<GitInspectionApi['diff']>[0]) => ipcRenderer.invoke('git:diff', args),
@@ -49726,11 +49703,11 @@ index e29880b29ee..7bfc594a693 100644
      worktreePath: string
      baseRef: string
 diff --git a/src/preload/api/source-control/git-operation-api.ts b/src/preload/api/source-control/git-operation-api.ts
-index c5a5571acae..9b3d9bad133 100644
+index 5a75b2e23c2..04e744234b9 100644
 --- a/src/preload/api/source-control/git-operation-api.ts
 +++ b/src/preload/api/source-control/git-operation-api.ts
-@@ -18,6 +18,12 @@ import type {
- import type { GitPushTarget } from '../../../shared/worktree/types'
+@@ -19,6 +19,12 @@ import type { GitPushTarget } from '../../../shared/worktree/types'
+ import type { GitCommitOutcome } from '../../../shared/host-copy/host-copy'
  import type { GitStageWorktreeScope } from '../../../shared/git/paths/git-stage-worktree-scope'
  import type { ConflictResolution } from '../../../shared/source-control/listing/source-control-entry-actions'
 +import type {
@@ -49742,7 +49719,7 @@ index c5a5571acae..9b3d9bad133 100644
  import type { HostedReviewProvider } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
  import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control/ai/source-control-ai-operation-resolution'
  import type { SourceControlAiSettings } from '../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-@@ -191,4 +197,28 @@ export type GitOperationApi = {
+@@ -192,4 +198,28 @@ export type GitOperationApi = {
      connectionId?: string
      stagedPaths?: string[]
    }) => Promise<void | DiscardStagedReceipt>
@@ -49772,10 +49749,10 @@ index c5a5571acae..9b3d9bad133 100644
 +  }) => Promise<void>
  }
 diff --git a/src/renderer/src/app-shell/updates/updater-message-copy.ts b/src/renderer/src/app-shell/updates/updater-message-copy.ts
-index dae853a677d..2b0ee3f83a9 100644
+index ea32368d9c4..98780490b8b 100644
 --- a/src/renderer/src/app-shell/updates/updater-message-copy.ts
 +++ b/src/renderer/src/app-shell/updates/updater-message-copy.ts
-@@ -45,6 +45,18 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
+@@ -74,6 +74,18 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
        'updates.failure.updateServerUnreachable',
        UPDATER_FAILURE_COPY.updateServerUnreachable
      ),
@@ -49867,10 +49844,10 @@ index 37dbe3a065c..5828a6fdac7 100644
 -  void downloadAndOpenRemoteTerminalFile(fileContext, document.filePath)
 -}
 diff --git a/src/renderer/src/components/editor/loading/useEditorPanelDiffContentLoader.ts b/src/renderer/src/components/editor/loading/useEditorPanelDiffContentLoader.ts
-index 5b8f809c4a8..33a5b156b1e 100644
+index d8c763b17fa..b67b4f9561e 100644
 --- a/src/renderer/src/components/editor/loading/useEditorPanelDiffContentLoader.ts
 +++ b/src/renderer/src/components/editor/loading/useEditorPanelDiffContentLoader.ts
-@@ -90,10 +90,14 @@ export function useEditorPanelDiffContentLoader({
+@@ -91,10 +91,14 @@ export function useEditorPanelDiffContentLoader({
        await runWithFinally(
          async () => {
            try {
@@ -49889,7 +49866,7 @@ index 5b8f809c4a8..33a5b156b1e 100644
              const branchCompare =
                file.branchCompare?.baseOid &&
                file.branchCompare.headOid &&
-@@ -145,14 +149,14 @@ export function useEditorPanelDiffContentLoader({
+@@ -146,14 +150,14 @@ export function useEditorPanelDiffContentLoader({
                      ? getRuntimeGitCommitDiff(
                          {
                            target: fileTarget,
@@ -49906,7 +49883,7 @@ index 5b8f809c4a8..33a5b156b1e 100644
                            oldPath: file.branchOldPath
                          },
                          readOptions
-@@ -162,7 +166,7 @@ export function useEditorPanelDiffContentLoader({
+@@ -163,7 +167,7 @@ export function useEditorPanelDiffContentLoader({
                      ? getRuntimeGitBranchDiff(
                          {
                            target: fileTarget,
@@ -49915,7 +49892,7 @@ index 5b8f809c4a8..33a5b156b1e 100644
                            worktreePath,
                            connectionId
                          },
-@@ -173,7 +177,7 @@ export function useEditorPanelDiffContentLoader({
+@@ -174,7 +178,7 @@ export function useEditorPanelDiffContentLoader({
                              headOid: branchCompare.headOid!,
                              mergeBase: branchCompare.mergeBase!
                            },
@@ -49924,7 +49901,7 @@ index 5b8f809c4a8..33a5b156b1e 100644
                            oldPath: file.branchOldPath
                          },
                          readOptions
-@@ -181,12 +185,19 @@ export function useEditorPanelDiffContentLoader({
+@@ -182,12 +186,19 @@ export function useEditorPanelDiffContentLoader({
                      : getRuntimeGitDiff(
                          {
                            target: fileTarget,
@@ -54606,10 +54583,10 @@ index 00000000000..ad7a94812a7
 +  }
 +}
 diff --git a/src/renderer/src/i18n/en-runtime-required.json b/src/renderer/src/i18n/en-runtime-required.json
-index 231be284544..eed08daa006 100644
+index 3090790a8bc..b62c04fd0f4 100644
 --- a/src/renderer/src/i18n/en-runtime-required.json
 +++ b/src/renderer/src/i18n/en-runtime-required.json
-@@ -514,6 +514,9 @@
+@@ -520,6 +520,9 @@
              "discardFailed_other": "Failed to discard {{count}} files",
              "discardStagedKeptWorktree_one": "Unstaged {{count}} file without changing its working copy",
              "discardStagedKeptWorktree_other": "Unstaged {{count}} files without changing their working copies",
@@ -54619,7 +54596,7 @@ index 231be284544..eed08daa006 100644
              "noteCount_one": "{{count}} note",
              "noteCount_other": "{{count}} notes",
              "scopeCommitCount_one": "{{count}} commit",
-@@ -3987,11 +3990,14 @@
+@@ -4136,6 +4139,7 @@
        "rateLimitedSoon": "GitHub rate limit reached. Try again in a few minutes.",
        "rateLimitedSoonSignedOut": "GitHub rate limit reached. Try again in a few minutes, or run `gh auth login` so Orca can use your account's higher limit.",
        "releaseListFailed": "Could not list {{channel}} builds (HTTP {{status}}).",
@@ -54627,6 +54604,8 @@ index 231be284544..eed08daa006 100644
        "releaseListUnreadable": "Could not read the {{channel}} release list.",
        "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
        "releaseRepoNotFound": "No releases repository found at {{repo}}.",
+@@ -4146,6 +4150,8 @@
+       "serveUpdateIncomplete": "The server update did not complete: {{reason}}",
        "unknownReleaseChannel": "Unknown release channel \"{{channel}}\".",
        "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
 +      "updateApiRateLimited": "GitHub's update API is rate-limited right now. Try again in a few minutes, or run `gh auth login` so Orca can use your account's higher limit.",
@@ -54691,10 +54670,10 @@ index 0c97bd991fe..1353eff4297 100644
    return value
  }
 diff --git a/src/renderer/src/i18n/locales/en.json b/src/renderer/src/i18n/locales/en.json
-index 6020bc9576e..f5bd922f548 100644
+index 2fb06b1c725..76e11b4f575 100644
 --- a/src/renderer/src/i18n/locales/en.json
 +++ b/src/renderer/src/i18n/locales/en.json
-@@ -3471,6 +3471,7 @@
+@@ -3538,6 +3538,7 @@
              "b8a1618172": "Pull request detail generation is unavailable in the web client.",
              "e57c82d276": "Commit message model discovery is unavailable in the web client.",
              "9fc90740b6": "Commit message generation is unavailable in the web client.",
@@ -54702,7 +54681,7 @@ index 6020bc9576e..f5bd922f548 100644
              "fb290366b2": "Unavailable on web."
            }
          },
-@@ -16784,7 +16785,8 @@
+@@ -16896,7 +16897,8 @@
              "clipboardStagingUnavailable": "Could not copy the file because Orca's temporary storage is unavailable",
              "revealInFinder": "Reveal in Finder",
              "openContainingFolder": "Open Containing Folder",
@@ -54712,7 +54691,7 @@ index 6020bc9576e..f5bd922f548 100644
            },
            "FileExplorerToolbar": {
              "d238264654": "Show Git Ignored Files",
-@@ -17199,6 +17201,39 @@
+@@ -17311,6 +17313,39 @@
              "scopeOlderHistory": "Older history in Git Graph",
              "scopeNoUncommitted": "No uncommitted changes.",
              "scopeCommitFiles": "Files",
@@ -54752,7 +54731,7 @@ index 6020bc9576e..f5bd922f548 100644
              "gitGraphButton": "Graph",
              "compareLoadingAgainst": "Comparing against {{base}}",
              "operationAbortConfirm": "Select again to abort",
-@@ -26556,6 +26591,11 @@
+@@ -26690,6 +26725,11 @@
        },
        "statusUnavailable": "Unavailable"
      },
@@ -54764,7 +54743,7 @@ index 6020bc9576e..f5bd922f548 100644
      "paneResize": {
        "resizeSplit": "Resize split",
        "resizeSidebar": "Resize sidebar"
-@@ -28462,6 +28502,9 @@
+@@ -28640,6 +28680,9 @@
        "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
        "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
        "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
@@ -54775,10 +54754,10 @@ index 6020bc9576e..f5bd922f548 100644
        "profileStateRollbackRequired": "This build predates SQLite profile storage. Quit Orca and run the current CLI’s “{{command}}” for each profile before installing it manually.",
        "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS, Windows, and Linux.",
 diff --git a/src/renderer/src/i18n/locales/zh.json b/src/renderer/src/i18n/locales/zh.json
-index 450521d94fa..07f28301313 100644
+index 852ec5a2703..32fda62133a 100644
 --- a/src/renderer/src/i18n/locales/zh.json
 +++ b/src/renderer/src/i18n/locales/zh.json
-@@ -2474,6 +2474,7 @@
+@@ -2489,6 +2489,7 @@
              "b8a1618172": "PR 详细信息生成在 Web 客户端中不可用",
              "e57c82d276": "Web 客户端无法发现提交信息模型",
              "9fc90740b6": "Web 客户端无法生成提交信息",
@@ -54786,7 +54765,7 @@ index 450521d94fa..07f28301313 100644
              "fb290366b2": "无法在网络上使用"
            }
          },
-@@ -15752,6 +15753,7 @@
+@@ -15812,6 +15813,7 @@
              "c2112579f6": "下载",
              "7ac885bd2f": "下载文件夹",
              "dd112c81d2": "在 Orca 浏览器中打开",
@@ -54794,7 +54773,7 @@ index 450521d94fa..07f28301313 100644
              "1bb9be455c": "添加为项目...",
              "0fec99bfd7": "创建副本",
              "f61af83316": "新建文件夹",
-@@ -16178,6 +16180,38 @@
+@@ -16238,6 +16240,38 @@
              "scopeOlderHistory": "在 Git Graph 中查看更早的历史",
              "scopeNoUncommitted": "没有未提交的更改",
              "scopeCommitFiles": "文件",
@@ -54833,7 +54812,7 @@ index 450521d94fa..07f28301313 100644
              "gitGraphButton": "图谱",
              "compareLoadingAgainst": "正在与 {{base}} 比较",
              "operationResolve": "解决",
-@@ -25567,6 +25601,11 @@
+@@ -25648,6 +25682,11 @@
        "web": {
          "pairFromTerminal": "要将手机与此服务器配对，请打开终端并运行 `orca pair --mobile`。"
        }
@@ -54845,8 +54824,8 @@ index 450521d94fa..07f28301313 100644
      }
    },
    "dashboardPopout": {
-@@ -28531,6 +28570,9 @@
-     "failure": {
+@@ -28711,6 +28750,9 @@
+       "automaticInstallCheckpointFailed": "Orca 无法在重启前保存当前窗口。请重试安装更新",
        "releaseNotReady": "此设备暂时还无法获取更新的版本。请稍后再检查",
        "updateServerUnreachable": "无法连接更新服务器。请几分钟后重试",
 +      "updateApiRateLimited": "GitHub 更新接口当前被限流。请几分钟后重试，或运行 `gh auth login` 让 Orca 使用你账号的更高配额。",
@@ -55572,10 +55551,10 @@ index 00000000000..76ce575fbb8
 +  connectionId?: string
 +}
 diff --git a/src/shared/plugins/languages/protected-copy-keys.json b/src/shared/plugins/languages/protected-copy-keys.json
-index 276a4d8128a..ddcae731d9d 100644
+index ed0152fe72f..011c0c74e86 100644
 --- a/src/shared/plugins/languages/protected-copy-keys.json
 +++ b/src/shared/plugins/languages/protected-copy-keys.json
-@@ -231,6 +231,10 @@
+@@ -232,6 +232,10 @@
      "auto.components.right.sidebar.SourceControl.e48caaf0dd",
      "auto.components.right.sidebar.SourceControl.eae7a1da5f",
      "auto.components.right.sidebar.SourceControl.f4c766f1ca",
@@ -55612,10 +55591,10 @@ index 518abda1425..e1681eec9f6 100644
  
  export type NestedRepoCandidate = {
 diff --git a/src/shared/settings/default-global-settings.ts b/src/shared/settings/default-global-settings.ts
-index 8296b09bafe..32c9e9c143f 100644
+index 12893a1f739..4e34fbbf7fd 100644
 --- a/src/shared/settings/default-global-settings.ts
 +++ b/src/shared/settings/default-global-settings.ts
-@@ -174,6 +174,7 @@ export function buildDefaultSettings(args: {
+@@ -157,6 +157,7 @@ export function buildDefaultSettings(args: {
      showGitIgnoredFiles: true,
      followSymlinkedDirectories: false,
      sourceControlViewMode: 'list',
@@ -55771,11 +55750,11 @@ index 18f5c3207f8..c08e5894658 100644
  }
  
 diff --git a/src/shared/updater/updater-failure-copy.ts b/src/shared/updater/updater-failure-copy.ts
-index 1228e6bb22d..82e307d1520 100644
+index 4a65cd5b5a1..6e0aa7dced1 100644
 --- a/src/shared/updater/updater-failure-copy.ts
 +++ b/src/shared/updater/updater-failure-copy.ts
-@@ -7,6 +7,12 @@ export const UPDATER_FAILURE_COPY = {
-     'Orca could not save the current window before restarting. Try installing the update again.',
+@@ -17,6 +17,12 @@ export const UPDATER_FAILURE_COPY = {
+   serveUpdateIncomplete: 'The server update did not complete: {{reason}}',
    releaseNotReady: "A newer release isn't available for this device yet. Check again later.",
    updateServerUnreachable: "Couldn't reach the update server. Try again in a few minutes.",
 +  updateApiRateLimited:
