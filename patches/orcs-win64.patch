@@ -556,10 +556,26 @@ index d1212363ac2..173c87d7a99 100644
    }
  ]
 diff --git a/config/main-blocking-helper-baseline.txt b/config/main-blocking-helper-baseline.txt
-index 227ba515ee0..b6cdb37c292 100644
+index 227ba515ee0..94c54676d56 100644
 --- a/config/main-blocking-helper-baseline.txt
 +++ b/config/main-blocking-helper-baseline.txt
-@@ -835,6 +835,7 @@
+@@ -57,6 +57,7 @@
+ 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
+ 1 src/main/ai-vault/session-titles/session-title-resolver.ts
+ 4 src/main/amp/hook-service.ts
++1 src/main/antigravity/antigravity-cli-conversation-fork.ts # why: copies an ACP conversation through the OMP scanner root, whose transcript lookup probes with existsSync before spawning `agy acp session/fork`
+ 6 src/main/antigravity/hook-service.ts
+ 1 src/main/antigravity/native-account-host.ts
+ 3 src/main/antigravity/native-credential-backend.ts
+@@ -538,6 +539,7 @@
+ 7 src/main/ipc/filesystem/source-control/filesystem-git-index-handlers.ts
+ 4 src/main/ipc/filesystem/source-control/filesystem-git-ipc-registration.ts # lazy Git handler groups moved from filesystem.ts
+ 1 src/main/ipc/filesystem/source-control/filesystem-git-model-discovery-handlers.ts
++1 src/main/ipc/filesystem/source-control/filesystem-git-nested-commit-generation-handlers.ts # why: mirrors filesystem-git-commit-generation-handlers.ts; prepareLocalCommitMessageAgentEnv probes shell startup env with existsSync
+ 1 src/main/ipc/filesystem/source-control/filesystem-git-pull-request-generation-handlers.ts
+ 3 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
+ 1 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
+@@ -835,6 +837,7 @@
  3 src/main/orcad/serve-startup/orcad-command-startup.ts
  2 src/main/orcad/serve-startup/orcad-ws-port-policy.ts
  3 src/main/orcad/updates/orcad-remote-updater-staging.ts # user-started update staging and its collector only, never startup or a poll: charged for installOrcadBundle (held-fence token file) and the per-generation daemon probes, and the activation lock around the Bun pair record
@@ -48204,11 +48220,10 @@ index 1e4edc6055b..1233a6c53f6 100644
      registerFilesystemGitRebaseHandlers(context, ipc)
 diff --git a/src/main/ipc/filesystem/source-control/filesystem-git-nested-commit-generation-handlers.ts b/src/main/ipc/filesystem/source-control/filesystem-git-nested-commit-generation-handlers.ts
 new file mode 100644
-index 00000000000..449882cf72e
+index 00000000000..a7e1a3b545c
 --- /dev/null
 +++ b/src/main/ipc/filesystem/source-control/filesystem-git-nested-commit-generation-handlers.ts
-@@ -0,0 +1,109 @@
-+import { ipcMain } from 'electron'
+@@ -0,0 +1,108 @@
 +import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 +import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 +import {
@@ -48242,7 +48257,7 @@ index 00000000000..449882cf72e
 +/** Commit-message AI for nested repositories: same settings and agent pipeline as the main worktree. */
 +export function registerFilesystemGitNestedCommitGenerationHandlers(
 +  context: FilesystemHandlerContext,
-+  ipc: IpcHandleRegistrar = ipcMain
++  ipc: IpcHandleRegistrar
 +): void {
 +  const { store, commitMessageAgentEnv } = context
 +
@@ -48319,11 +48334,10 @@ index 00000000000..449882cf72e
 +}
 diff --git a/src/main/ipc/filesystem/source-control/filesystem-git-nested-repositories-handlers.ts b/src/main/ipc/filesystem/source-control/filesystem-git-nested-repositories-handlers.ts
 new file mode 100644
-index 00000000000..e8a6f4819d7
+index 00000000000..09675d6bfc8
 --- /dev/null
 +++ b/src/main/ipc/filesystem/source-control/filesystem-git-nested-repositories-handlers.ts
-@@ -0,0 +1,251 @@
-+import { ipcMain } from 'electron'
+@@ -0,0 +1,250 @@
 +import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 +import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 +import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
@@ -48366,7 +48380,7 @@ index 00000000000..e8a6f4819d7
 +
 +export function registerFilesystemGitNestedRepositoryHandlers(
 +  context: FilesystemHandlerContext,
-+  ipc: IpcHandleRegistrar = ipcMain
++  ipc: IpcHandleRegistrar
 +): void {
 +  const { store } = context
 +
