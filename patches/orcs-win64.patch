@@ -32,10 +32,10 @@ index 6935e90a34e..00000000000
 -        update-types: ['version-update:semver-major']
 -    open-pull-requests-limit: 2
 diff --git a/.github/workflows/node-server-tests.yml b/.github/workflows/node-server-tests.yml
-index ee43934aa4b..ba5090674f6 100644
+index b99794f00df..a0703dae0a9 100644
 --- a/.github/workflows/node-server-tests.yml
 +++ b/.github/workflows/node-server-tests.yml
-@@ -309,6 +309,7 @@ jobs:
+@@ -321,6 +321,7 @@ jobs:
          env:
            BUN_ORCAD_COMMIT: f4092c06d639ee13ad446261dcabc78b27a21fbc
            BUN_ORCAD_CACHE_HIT: ${{ steps.bun-orcad-cache.outputs.cache-hit }}
@@ -43,7 +43,7 @@ index ee43934aa4b..ba5090674f6 100644
          run: |
            if [ "$RUNNER_OS" != Linux ]; then exit 0; fi
            if [ "$BUN_ORCAD_CACHE_HIT" = true ] && [ -f "$RUNNER_TEMP/bun-orcad/orcad.js" ]; then
-@@ -318,6 +319,10 @@ jobs:
+@@ -330,6 +331,10 @@ jobs:
              exit 0
            fi
            rm -rf -- "$RUNNER_TEMP/bun-orcad"
@@ -55,10 +55,10 @@ index ee43934aa4b..ba5090674f6 100644
            git worktree add --detach "$RUNNER_TEMP/bun-orcad-source" "$BUN_ORCAD_COMMIT"
            pnpm --dir "$RUNNER_TEMP/bun-orcad-source" install --frozen-lockfile --ignore-scripts
 diff --git a/.github/workflows/pr.yml b/.github/workflows/pr.yml
-index 9662c4b6a17..f175bea9f88 100644
+index 8c5d163cbb7..2a7d7e5ea05 100644
 --- a/.github/workflows/pr.yml
 +++ b/.github/workflows/pr.yml
-@@ -1346,7 +1346,7 @@ jobs:
+@@ -1293,7 +1293,7 @@ jobs:
        - name: Smoke packaged Windows PTY native capability
          id: win-pty-smoke
          background: true
@@ -165,10 +165,10 @@ index 2ea7993ffa6..c2ca95ee8b2 100644
            }
            foreach ($relative in $targets) {
 diff --git a/.gitignore b/.gitignore
-index 21924a41ac1..ac8b6caf4f9 100644
+index e0218b001b1..b1461d90f83 100644
 --- a/.gitignore
 +++ b/.gitignore
-@@ -83,11 +83,14 @@ prod-release-scan-*.md
+@@ -91,11 +91,14 @@ prod-release-scan-*.md
  /tests/tools/benchmarks/results/*.json
  /.bench-fixtures/
  
@@ -183,13 +183,21 @@ index 21924a41ac1..ac8b6caf4f9 100644
  
  # Machine-local agent hook endpoint files may contain auth tokens.
  /agent-hooks/
-@@ -166,3 +169,6 @@ ci-shards/
+@@ -174,3 +177,6 @@ ci-shards/
  /.build/windows-native-benchmark/
  
  .local/static-analysis-research/
 +
 +# PowerShell module cache written into the checkout by local Windows tooling.
 +/Microsoft/
+diff --git a/.husky/pre-push b/.husky/pre-push
+new file mode 100644
+index 00000000000..aa00eb43145
+--- /dev/null
++++ b/.husky/pre-push
+@@ -0,0 +1,2 @@
++#!/usr/bin/env sh
++node config/scripts/ci/fork-workflows/enforce-private-workflow-allowlist.mjs --pre-push "$1" "$2"
 diff --git a/AGENTS.md b/AGENTS.md
 index 72741ed6d61..1c834229e1b 100644
 --- a/AGENTS.md
@@ -207,30 +215,32 @@ index 72741ed6d61..1c834229e1b 100644
  - **Never run raw `vitest`** (`npx vitest`, `node_modules/.bin/vitest`, `node node_modules/vitest/vitest.mjs`, `pnpm exec vitest`): it silently runs on Node. Use `pnpm test <file>` (or `node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts <file>` when avoiding `pnpm`), which uses the pinned Bun and the transform cache.
 diff --git a/ORCS-BUILD-STATE.md b/ORCS-BUILD-STATE.md
 new file mode 100644
-index 00000000000..23466303262
+index 00000000000..37221e5e201
 --- /dev/null
 +++ b/ORCS-BUILD-STATE.md
-@@ -0,0 +1,214 @@
+@@ -0,0 +1,239 @@
 +# Orcs 本地构建现状
 +
-+> 更新时间：2026-12-22
++> 更新时间：2026-12-27
 +> 本文件只存在于本地 `local/orcs` 分支，**不推送上游**。
 +
 +## 一、仓库与分支
 +
-+| 项目       | 状态                                                            |
-+| ---------- | --------------------------------------------------------------- |
-+| 当前分支   | `local/orcs`                                                    |
-+| 上游基线   | `v1.4.318`（构建补丁基线与本地分支基线一致）                    |
-+| fetch 远程 | `origin` = `stablyai/orca`；`private` = `LetitiaChan/orca-orcs` |
-+| push 远程  | `origin` 的 push 为 `DISABLED`；`local/orcs` 推送 `private`     |
-+| 防误推钩子 | `.git/hooks/pre-push`：拦截 `stablyai/orca`                     |
-+| 工作区     | 发布时补丁树干净；主仓库可能有并发改动                          |
++| 项目       | 状态                                                                                                                       |
++| ---------- | -------------------------------------------------------------------------------------------------------------------------- |
++| 当前分支   | `local/orcs`                                                                                                               |
++| 上游基线   | `v1.4.324`（构建补丁基线与本地分支基线一致）                                                                               |
++| fetch 远程 | `origin` = `stablyai/orca`；`private` = `LetitiaChan/orca-orcs`                                                            |
++| push 远程  | `origin` 的 push 为 `DISABLED`；`local/orcs` 推送 `private`                                                                |
++| 防误推钩子 | `.husky/pre-push`（因 `core.hooksPath=.husky/_` 生效）：拦截 `stablyai/orca` 推送，并对 `private` 强制执行工作流白名单门禁 |
++| 工作区     | 发布时补丁树干净；主仓库可能有并发改动                                                                                     |
 +
-+本地分支已 rebase 到 tag `v1.4.318`，在其上叠加定制提交与记录提交；`main` 仍可正常 `fetch`，不受影响。构建补丁已移植到 `v1.4.318` 基线，CI 构建时直接对 318 打补丁。本地分支头已随 2026-12-22 rebase 重写，旧历史保留在本地备份分支 `backup/local-orcs-pre-rebase-20261222`（及更早的 `backup/local-orcs-pre-rebase-20261217`）。
++本地分支已 rebase 到 tag `v1.4.324`，在其上叠加定制提交与记录提交；`main` 仍可正常 `fetch`，不受影响。构建补丁已移植到 `v1.4.324` 基线，CI 构建时直接对 324 打补丁。本地分支头已随 2026-12-27 rebase 重写，旧历史保留在本地备份分支 `backup/local-orcs-pre-rebase-20261227`（及更早的 `backup/local-orcs-pre-rebase-20261226`、`backup/local-orcs-pre-rebase-20261222`、`backup/local-orcs-pre-rebase-20261217`）。
 +
 +## 二、本地定制内容
 +
++- 2026-12-27 发布基线推进到 `v1.4.324`：上游发布 tag 历史分叉（`v1.4.323` 不是 `v1.4.324` 的祖先），改用 `git rebase --onto v1.4.324 v1.4.323 local/orcs` 重放本地 50 个提交；`v1.4.323..v1.4.324` 共 2031 个提交。冲突与适配要点：更新器类链被上游重构（`#82529`），`updater-menu-checks.ts`/`updater-scheduling.ts` 被删除，禁用开关守卫迁到 `src/main/updater/checks/update-checks.ts`（`runInBackground`、`checkFromMenu`）与 `update-check-schedule.ts`（`scheduleIn`），`updater-setup.ts` 改用上游 `feed.pointAt(LATEST_RELEASE_FEED_URL)` 并退役已无调用方的 `getLatestReleaseFeedOptions`；CLI 命令名解析迁到 `cli-install-environment.ts` 的 `resolveCommandName`（Windows 打包仍返回 `orcs`，启动器路径 `orcs.exe`）；上游把 AI Vault 会话动作迁到 `@/lib/agent-session/resume/history/` 并加入 chat 复制语义（`structuredSession.agent === undefined`），本地 CLI 行与 Antigravity 宿主分叉判定合并保留，`TerminalPaneNativeChatPortal.tsx` 适配分组 props（`worktreeId` 取自 `tabSurface`），`use-terminal-pane-projection.ts` 保留上游分组返回并在 `chatView` 带 `contextMenuCanForkCliSession`；上游给文档外部打开加上产物授权/WSL 守卫，已整体迁入 `open-workspace-file-externally.ts`（保留 `openDocPreviewExternally` 重导出，目标类型补可选 `externalSshTargetId`）；上游同样重构了未跟踪目录扫描与配置快照共享（`readStatusStampedGitConfig`/`resolveUntrackedScan`/`readIgnoreCaseForStatus`/`readOperationInGitDir`），已与本地“先探测 status、无折叠目录不读 config”、`expansionNeeded` 缓存和单次配置快照闭包合并，`stamped-git-config-parser.ts` 同时保留上游 `mailmap.*` 与本地 `submodule.recurse` 配置键；`antigravity-cli-conversation-fork.ts` 导入适配 antigravity 目录重组（`./acp`、`./chat`、`./transcripts`）；嵌套仓库 handler 改用 `workspaces/` 下的新路径与 `sshHostNotServedMessage(args.connectionId)`；`orcs-tasks/host.ts` 改用 `runtime.parts.workspaceCreation.createManagedWorktree`；渲染层更新迁移后的导入（`@/lib/editor/autosave/editor-autosave`、`@/lib/files/explorer/file-explorer-types`），`SourceControlEntryContextMenu` 移除已不存在的 `connectionId` 属性；`cli-path-registration.test.ts` 改写 `orcs.exe`；上游 `gone-upstream-status.performance.test.ts` 的命令顺序期望改为本地“先 status 后 config”顺序；`config/main-blocking-helper-baseline.txt` 合并 antigravity 重组后的条目与本地新增行。验证：`pnpm tc:node|tc:web|tc:cli` 全通过；`pnpm check:changed --base=HEAD` 49 项全通过；本地分支相关 10 个测试文件通过（61 passed / 13 skipped）；`pnpm run build:electron-vite` 成功且后端入口打包守卫无报错；补丁更新为 **213 个文件**，在纯净 `v1.4.324` 上 `git apply --check` 通过（树哈希与 `local/orcs` 一致，具体见下方发布记录）。
++- 2026-12-26 发布基线推进到 `v1.4.323`：上游 `v1.4.318..v1.4.323` 共 2836 个提交，`local/orcs` 的 46 个本地提交重放到 `v1.4.323`。冲突与适配要点：`orcad-browser-provider.ts`、`orca-install-identity.ts`、`win-update-e2e/preflight.mjs` 合并上游注册表安装目录（`windowsRegisteredInstallDirectories`）与 `UNINSTALLER_KILLED_IMAGES`，同时保留 `Orcs`/`Codebuddy`/`Orca` 三种产品名、可执行名与卸载清理名单；遥测默认适配上游 `savedChoice || leaveUnset` 展开写法与可选 `optedIn`，新装默认仍为关闭（`false`）；更新器采用上游 `updater-check-failure.ts`/`updater-state.ts` 模块函数重构并移除已无生产者的 `rate-limited` 预检分支，`updater-setup.ts` 保留 `getLatestReleaseFeedOptions()`（指向 Orcs 仓库）且恢复上游在初始化前设置 feed 的布局并保留 `reportUpdateBlockedMarker()`，`updater-generic-feed-options.ts` 保留本地导出，上游裁剪删除的 3 个测试（`updater-release-feed-fetch.test.ts`、`release-channel.test.ts`、`remote-server-release-policy.performance.test.ts`）随上游删除；CLI 分叉菜单适配上游 `CliChatResumeMenuItems`/`CliChatResumeMenuItem` 与 `AiVaultSessionSurfaceSwitchMenuItems` 的 `resume`/`copy` 语义（`openTerminalCopy` 文案），保留本地的“新标签/向右拆分/向下拆分”子菜单，并移除上游已删除的 `ai-vault-session-worktree` 副作用导入，`ai-vault.ts`/`ai-vault-params.ts` 同时保留本地 `cwd`、`fork` 与上游 `followSelectedAccount`；嵌套仓库 IPC 随上游迁移到 `src/shared/backend/backend-filesystem-ipc-channels.ts`（新增 `FILESYSTEM_GIT_NESTED_REPOSITORY_CHANNELS` 8 个通道）与 `filesystem-git-ipc-registration.ts`（注册嵌套仓库与提交信息生成两组 handler），`filesystem.ts` 保持上游简洁版本，`nested-repo-discovery.ts` 合并 `hasGitMarker` 顶层探测与本地 `!options.includeGitRoot` 守卫，`git-operation-api.ts` 保留上游 `BulkDiscardReply` 返回类型与本地嵌套仓库方法；去掉两个嵌套仓库 handler 的 `electron` `ipcMain` 默认导入（改由注册方传入，修复 plain-Node `backend-entry` 打包守卫），并在 `config/main-blocking-helper-baseline.txt` 补记 `antigravity-cli-conversation-fork.ts`、`filesystem-git-nested-commit-generation-handlers.ts` 两行；修复 store 选择器 ratchet（`header-overflow-menu.tsx`、`panel-content.tsx` 改用 `useAppStoreKey`，`TerminalPaneNativeChatPortal.tsx` 改用 `useAppStoreFields`），`use-nested-repository-submodules.ts` 将 `try/finally` 抽到模块级函数以通过 React Compiler ratchet，删除 `zh.json` 中上游已改名/删除的 4 个多余 key（`493f963029`、`comparingAgainstRef`、`commitsAheadShort_one`/`_other`），并移除 `TerminalPaneSurface.tsx` 重复的 `makePaneKey` 导入、`file-explorer-row-context-menu.fixture.tsx` 中上游已移除的 `canOpenInOrcaBrowser` 属性。补丁更新为 **208 个文件**，在纯净 `v1.4.323` 上 `git apply --check` 通过且树哈希与 `local/orcs` @ `dbe421d4713` 一致（`a79aadf7d25a2d28f4ff0e1a1d42d577c5cacffd`）。验证：`pnpm tc:node|tc:web|tc:cli` 全通过；相关的 8 个本地新增 vitest 测试文件通过（38 passed / 13 skipped）；`pnpm check:changed --base=HEAD` 43 项检查全通过。
 +- 2026-12-22 发布基线推进到 `v1.4.318`：上游 `v1.4.311..v1.4.318` 共 2338 个提交，本地分支已 rebase 到 `v1.4.318`，并新增两项本地功能：**Antigravity CLI 会话新终端分叉**（`a28303557fa`，因 `agy` 无 `--fork` 参数，通过 `agy acp session/fork` 实现并在 CLI 面板、AI Vault 行和原生对话补齐“Resume in New Terminal”菜单）与 **Orcs Tasks**（`0b521db4760`、`babda0df193`，侧边栏 Tasks 按钮/弹窗、TODO 调度器及变更门禁修复）。补丁更新为 **212 个文件**（与 `local/orcs` `@ babda0df193` 树哈希 `26248b0d715b62525e7dfce9e7be8b9fbadd4fcc` 逐字节一致），同时清理了构建仓库远端与本地残留的孤立 tag `orcs-v1.4.311`。
 +- 2026-12-17 本地分支 rebase 到 `v1.4.311`：把 `v1.4.290` 之后的 40 个本地提交逐个重放到 `v1.4.311`，冲突按构建仓库 `v1.4.311` 补丁目标树解决；重放后最终树与 `v1.4.311 + orcs-win64.patch` 一致（仅本文件因新增发布记录而更新）。同时把此前只在补丁 worktree 里改过的 6 个上游重构适配文件补进分支：`system-tray-menu.ts`（托盘菜单 rebrand）、`updater-pinned-remote-target.ts`（`older` 改为数组）、`finishing-window.ts`（`'Orca Setup'` 走 `rebrandProductText`）、`secondary-full-window-opener.ts`、`window-title-status.ts`（标题默认值走 `getProductDisplayName`）、`NestedRepositoryGroupSection.tsx`（`onToggleDirectory` 属性改名）。
 +- 2026-12-16 发布基线推进到 `v1.4.311`：上游 `v1.4.310..v1.4.311` 共 566 个提交，3-way 后 2 个文件冲突：`updater-release-feed.ts` 采用上游重构版（预检逻辑已抽到新文件 `resolve-default-release-feed.ts`；本地原先只把一条诊断文案改为 `No latest version`，随已退役的限流机制一并退役）；`git-inspection-api.ts` 同时保留上游新增的 `GitUpstreamDivergedProbeMode` 导入与本地嵌套仓库类型导入。上游新增 Windows 更新完成窗口 `updater/windows-bridge-onehop/finishing-window.ts`，把 `'Orca Setup'` 标题改用 `rebrandProductText`（Windows 显示 `Orcs Setup`）。补丁仍为 **180 个文件**（退役 1 个文件、新增 1 个文件）。另：上游升级 `es-module-lexer` 2.3.2 → 3.0.5，本地复用旧依赖做类型检查时 `plugin-source-transpiler.ts` 会报 7 处类型错误，CI 全新安装依赖后无此问题。
@@ -270,18 +280,18 @@ index 00000000000..23466303262
 +## 三、私有构建仓库与 CI
 +
 +- 仓库：`https://github.com/LetitiaChan/orcs-win64-build`（**public**，electron-updater 匿名拉取）
-+- 分支：`main` @ `b9d6add`（工作区干净）
++- 分支：`main` @ `c9d8b8a`（工作区干净）
 +- 构建方式：每 **2 小时**检查上游最新正式 Release tag，浅克隆 → 打补丁 → 构建 unsigned win64 → 发布到私有 Release。
-+- 最新发布：`orcs-v1.4.318`（2026-12-22，run 51022471263）
-+  - 安装包 **207,247,005 字节**
-+  - SHA256 `15e25c20d5480140fc9cc3b5a8a72efcfc116489742fd73a3d97a63b77d853d1`
++- 最新发布：`orcs-v1.4.323`（2026-12-26，run 51876104746）
++  - 安装包 **209,169,174 字节**
++  - SHA256 `690cf8a32135031e7d39161628eae75d80acb605cfc549677349a2116202fe98`
 +  - 签名：`NotSigned`
-+  - 资产：`orcs-windows-setup.exe`、`latest.yml`、`stable.yml`（后两者逐字节一致，sha256 `c0cd18d0f598d3d2344cd1ae5de7291910245d5fa201e0698f80955ad366e80d`）
-+  - 说明：上游 v1.4.318 + 本地分支全部改动（截至 `babda0df193`，构建仓库补丁提交 `b9d6add`，包含 agy 新终端分叉菜单与 Orcs Tasks）。构建前已在纯净 `v1.4.318` 上验证补丁 `git apply --check` 通过且树哈希完全一致；CI 直接 `git apply` 成功（未走 3-way，无 refreshed patch）；`detect`/`build`/`publish` 三步均成功（build 13m49s），并自动关闭了之前遗留的失败 issue。
-+  - 此前发布的 Release：`orcs-v1.4.310`（2026-12-15，run 49537923222）；原 `orcs-v1.4.311` Release 已被删除，残留 tag 已于 2026-12-22 清理。
++  - 资产：`orcs-windows-setup.exe`、`latest.yml`、`stable.yml`（后两者逐字节一致，sha256 `16bfe1ae5fb96c634cbe14a9ff6b5a6ab51d850a38660b78c05434b1e85edec3`）
++  - 说明：上游 v1.4.323 + 本地分支全部改动（截至 `dbe421d4713`，构建仓库补丁提交 `c9d8b8a`，包含 agy 新终端分叉菜单、Orcs Tasks 与嵌套仓库完整提交流程，并修复嵌套仓库 handler 的 `electron` 导入导致的 backend-entry 打包失败）。构建前已在纯净 `v1.4.323` 上验证补丁 `git apply --check` 通过且树哈希完全一致；CI 直接 `git apply` 成功（未走 3-way，无 refreshed patch）；`detect`/`build`/`publish` 三步均成功（build 8m07s），并自动关闭了之前遗留的失败 issue。
++  - 此前发布的 Release：`orcs-v1.4.319`（2026-12-22，CI 自动从 v1.4.318 基线补丁构建）；`orcs-v1.4.318`（2026-12-22，run 51022471263）；`orcs-v1.4.310`（2026-12-15，run 49537923222）；原 `orcs-v1.4.311` Release 已被删除，残留 tag 已于 2026-12-22 清理。
 +- 失败通知：`notify-failure` job 跨 tag 聚合到同一个 open issue（评论内标注 tag）；成功构建自动关闭全部遗留失败 issue。
 +- 幂等：同名 Release 已存在则跳过构建（已验证）。
-+- 构建补丁：`patches/orcs-win64.patch`（**212 个文件**，基线 **v1.4.318**）；基线 tag 记在 `patches/orcs-win64.base`。补丁与本地分支全量一致（截至 `babda0df193`，构建仓库提交 `b9d6add`）；在纯净 v1.4.318 上验证 `git apply --check` 通过（直接应用，无需 3-way），CI 构建编译通过。
++- 构建补丁：`patches/orcs-win64.patch`（**213 个文件**，基线 **v1.4.324**）；基线 tag 记在 `patches/orcs-win64.base`。补丁与本地分支全量一致（截至本轮 rebase 提交，构建仓库提交与树哈希见下方发布记录）；在纯净 v1.4.324 上验证 `git apply --check` 通过（直接应用，无需 3-way），树哈希与 `local/orcs` 当前提交一致。
 +- 打补丁兜底：CI 先严格 `git apply`；失败时 fetch 基线 tag，改用 `git apply --3way`。3-way 后冲突的 `.json` 文件先由 `scripts/merge-json-3way.mjs` 做键级三向合并（本地值优先）；剩余真冲突写入 Step Summary 并上传 `patch-conflicts` artifact 后显式失败。已验证：漂移可合并、JSON 冲突可自动合并、真冲突会失败、浅克隆 fetch 能提供 pre-image blob。
 +
 +## 四、日常操作
@@ -293,7 +303,7 @@ index 00000000000..23466303262
 +
 +# 拉新（在 local/orcs 上）
 +git fetch origin --tags --prune
-+git rebase v1.4.318   # 换成要构建的 tag（本地分支当前基于 v1.4.318）
++git rebase v1.4.324   # 换成要构建的 tag（本地分支当前基于 v1.4.324）
 +
 +# 切回干净上游
 +git switch main
@@ -305,7 +315,7 @@ index 00000000000..23466303262
 +
 +```powershell
 +# 1. 在干净的 tag 上重放现有补丁
-+$tag = 'v1.4.318'   # 换成要构建的 tag
++$tag = 'v1.4.324'   # 换成要构建的 tag
 +git -C ../orca worktree add --detach ../orca-$tag $tag
 +Set-Location ../orca-$tag
 +git apply --reject ../codebuddy-win64-build/patches/orcs-win64.patch
@@ -377,25 +387,45 @@ index 00000000000..23466303262
 +
 +同时把构建仓库的 `patches/orcs-win64.base` 更新为该 tag。
 +
-+## 五、防误推
++## 五、防误推与私有 Fork 工作流白名单制
 +
 +- `origin` 的 push URL 已设为 `DISABLED`；`git push` 会直接失败。
-+- `.git/hooks/pre-push` 会拒绝任何指向 `stablyai/orca` 的推送。
-+- 需要恢复推送能力（不建议）：
++- `.husky/pre-push`（实际由 `core.hooksPath=.husky/_` 挂载）会在推送前执行两项硬守卫：
++  1. 拒绝任何指向 `stablyai/orca` 的推送；
++  2. 推送 `private`（`LetitiaChan/orca-orcs`）前强制校验 `config/orcs-workflow-allowlist.json` 并收敛远端 Actions 状态。
++- **白名单策略**（真源：`config/orcs-workflow-allowlist.json`，当前 `allow: []`）：
++  - 保留 `.github/workflows/*.yml` 文件不删除，确保 `git rebase v1.4.xxx` 与 `orcs-win64.patch` 零冲突；
++  - 硬红线校验：**严禁**把任何含 `schedule:`（cron）或 `macos` runner 的上游工作流加入白名单；
++  - 当白名单为空时，自动关闭 `LetitiaChan/orca-orcs` 仓库级 Actions（`enabled: false`）并禁用全部非白名单工作流、取消未完成任务，彻底消除同步上游新增工作流时的竞态窗口；
++  - 未来若在白名单中添加工作流，推送含新增工作流的提交须使用 `pnpm run orcs:push:private`（推送前先锁 Actions → 推送 → 自动禁用新冒出的非白名单工作流 → 核验后恢复）。
++- 常用命令：
++
++```powershell
++# 审计本地白名单与远端 LetitiaChan/orca-orcs 工作流状态
++pnpm run orcs:workflows:audit
++
++# 强制收敛远端工作流与 Actions 开关到白名单状态
++pnpm run orcs:workflows:enforce
++
++# 同步上游 rebase 后带保护推送到私有 fork（可选透传 git push 参数，如 --force-with-lease）
++pnpm run orcs:push:private -- local/orcs --force-with-lease
++```
++
++- 需要恢复上游推送能力（不建议）：
 +
 +```powershell
 +git remote set-url --push origin https://github.com/stablyai/orca.git
-+Remove-Item .git/hooks/pre-push
++Remove-Item .husky/pre-push
 +```
 +
 +## 六、待办 / 未验证
 +
 +- 未做安装后运行 smoke：未实际启动新包点击“检查更新”验证。
 +- ~~自动更新未来启用前~~（已启用；历史记录）：需要公开的发布位置（私有仓库资产无法匿名下载），修改 updater 中 11 处 `stablyai/orca` URL，并移除 `ORCS_UPDATES_DISABLED`；同时复核 `app-update.yml` 的 provider 字段。
-+- 定时触发器已观察到实际触发（每 2 小时，GitHub 可能有延迟）；2026-12-05 因 Release 被清空，手动触发重出了 `orcs-v1.4.290`；2026-12-06 补丁全量化后先按 290 重出（run 47621582820），再按上游最新 `v1.4.291` 重出（run 47622611817）。2026-12-10 补丁基线推进到 `v1.4.304`，手动触发成功（run 48559957650）。2026-12-14 定时器在上游连发 5 个版本后连续失败（305/307/308/309，补丁基线过旧）；人工推进到 `v1.4.309` 后成功（run 49242223741），其间两轮失败分别定位到类型检查遗漏与 PE 短版本校验。2026-12-15 定时器在 `v1.4.310` 上失败（3-way 后 3 个窗口文件冲突，run 49462692283）；人工推进补丁基线到 `v1.4.310` 后手动触发成功（run 49537923222）。2026-12-16 定时器在 `v1.4.311` 上失败（3-way 后 2 个文件冲突，run 49696329105）；人工推进补丁基线到 `v1.4.311` 后手动触发成功（run 49781765030）。2026-12-19–12-22 定时器因上游升至 `v1.4.318` 而补丁仍停在 `v1.4.311` 连续失败（最新失败 run 50958866046）；推进补丁到 `v1.4.318`（含 agy 新终端分叉与 Orcs Tasks）后手动触发成功（run 51022471263），并自动关闭遗留失败 issue。
-+- 临时构建 worktree：2026-12-04 清理了 v1.4.287 补丁用的 `Temp/rl5`（44 个改动已确认与 `patches/orcs-win64.patch` 逐字节一致后才删）及残留的 `Temp/rl3`、`Temp/rl4`。C: 盘 pnpm store 里保留了两个原生构建副本（体积很小，未清理）。2026-12-06 的 v1.4.290/v1.4.291 生成 worktree 已全部移除并 prune。2026-12-14 清理 `orca-v1.4.309`、`orca-check-309`、`orca-v1.4.301` 三个 worktree（均先验证与对应补丁文件逐字节一致后 reset/remove）。2026-12-15 清理 `orca-v1.4.310`、`orca-check-310`（验证树哈希与补丁哈希逐字节一致后 reset/remove）。2026-12-16 清理 `orca-v1.4.311`、`orca-check-311`（同样验证树哈希与补丁哈希一致）。2026-12-22 清理 `orca-check-318`（验证 `git apply --check` 与树哈希与 `local/orcs` 逐字节一致后 reset/remove 并 prune）。
-+- 本地 `dist/` 于 2026-12-07 按本分支代码重打过一版（v1.4.290，手动验证用）；可分发、可自动更新的包以私有 Release `orcs-v1.4.318` 为准。
-+- 本地分支与构建补丁均已基于 `v1.4.318`；备份分支 `backup/local-orcs-20261205` 与 `backup/local-codebuddy-20261130` 已于 2026-12-05 删除（内容已包含在当前分支）。旧的 Codebuddy 备份 stash（11-23）已在 12-04 核对内容全部被当前 Orcs 版本包含后删除。
++- 定时触发器已观察到实际触发（每 2 小时，GitHub 可能有延迟）；2026-12-05 因 Release 被清空，手动触发重出了 `orcs-v1.4.290`；2026-12-06 补丁全量化后先按 290 重出（run 47621582820），再按上游最新 `v1.4.291` 重出（run 47622611817）。2026-12-10 补丁基线推进到 `v1.4.304`，手动触发成功（run 48559957650）。2026-12-14 定时器在上游连发 5 个版本后连续失败（305/307/308/309，补丁基线过旧）；人工推进到 `v1.4.309` 后成功（run 49242223741），其间两轮失败分别定位到类型检查遗漏与 PE 短版本校验。2026-12-15 定时器在 `v1.4.310` 上失败（3-way 后 3 个窗口文件冲突，run 49462692283）；人工推进补丁基线到 `v1.4.310` 后手动触发成功（run 49537923222）。2026-12-16 定时器在 `v1.4.311` 上失败（3-way 后 2 个文件冲突，run 49696329105）；人工推进补丁基线到 `v1.4.311` 后手动触发成功（run 49781765030）。2026-12-19–12-22 定时器因上游升至 `v1.4.318` 而补丁仍停在 `v1.4.311` 连续失败（最新失败 run 50958866046）；推进补丁到 `v1.4.318`（含 agy 新终端分叉与 Orcs Tasks）后手动触发成功（run 51022471263），并自动关闭遗留失败 issue。2026-12-23–12-26 定时器因上游升至 `v1.4.320`–`v1.4.323` 而补丁仍停在 `v1.4.318` 连续失败（最新失败 run 51865580126；补丁引用的 `src/shared/updater/release-channel.test.ts` 已被上游删除，3-way 阶段报 `does not exist in index`；失败汇总在 issue #23）。2026-12-26 首轮手动触发 `v1.4.323`（run 51874681973）在 `Build desktop assets` 失败：`plain-node-entry-guard` 报 `backend-entry` 经嵌套仓库 lazy chunk 引入 `electron`；去掉两个嵌套仓库 handler 的 `ipcMain` 默认导入、补记基线并重出补丁 `c9d8b8a` 后二次触发成功（run 51876104746），并自动关闭遗留失败 issue。另：2026-12-22 晚 CI 自动构建并发布了 `orcs-v1.4.319`。
++- 临时构建 worktree：2026-12-04 清理了 v1.4.287 补丁用的 `Temp/rl5`（44 个改动已确认与 `patches/orcs-win64.patch` 逐字节一致后才删）及残留的 `Temp/rl3`、`Temp/rl4`。C: 盘 pnpm store 里保留了两个原生构建副本（体积很小，未清理）。2026-12-06 的 v1.4.290/v1.4.291 生成 worktree 已全部移除并 prune。2026-12-14 清理 `orca-v1.4.309`、`orca-check-309`、`orca-v1.4.301` 三个 worktree（均先验证与对应补丁文件逐字节一致后 reset/remove）。2026-12-15 清理 `orca-v1.4.310`、`orca-check-310`（验证树哈希与补丁哈希逐字节一致后 reset/remove）。2026-12-16 清理 `orca-v1.4.311`、`orca-check-311`（同样验证树哈希与补丁哈希一致）。2026-12-22 清理 `orca-check-318`（验证 `git apply --check` 与树哈希与 `local/orcs` 逐字节一致后 reset/remove 并 prune）。2026-12-26 清理 `orca-v1.4.323`（两次生成补丁均验证 `git apply --check` 与树哈希分别与当时 `local/orcs` 一致后 reset/remove 并 prune）。
++- 本地 `dist/` 于 2026-12-07 按本分支代码重打过一版（v1.4.290，手动验证用）；可分发、可自动更新的包以私有 Release `orcs-v1.4.323` 为准。
++- 本地分支与构建补丁均已基于 `v1.4.323`；本次 rebase 前的历史保留在 `backup/local-orcs-pre-rebase-20261226`。备份分支 `backup/local-orcs-20261205` 与 `backup/local-codebuddy-20261130` 已于 2026-12-05 删除（内容已包含在当前分支）。旧的 Codebuddy 备份 stash（11-23）已在 12-04 核对内容全部被当前 Orcs 版本包含后删除。
 +
 +## 七、相关记录
 +
@@ -425,8 +455,11 @@ index 00000000000..23466303262
 +  - `49781765030` — v1.4.311 成功（180 文件补丁；直接应用，无需 3-way）
 +  - `50958866046` — v1.4.318 定时构建失败（补丁仍停在 `v1.4.311`）
 +  - `51022471263` — v1.4.318 成功（212 文件补丁，含 agy 新终端分叉与 Orcs Tasks；直接应用，无需 3-way）
++  - `51865580126` — v1.4.323 定时构建失败（补丁仍停在 `v1.4.318`，补丁引用的 `release-channel.test.ts` 已被上游删除，3-way 失败）
++  - `51874681973` — v1.4.323 首轮手动构建失败（`plain-node-entry-guard`：backend-entry 经嵌套仓库 lazy chunk 引入 `electron`）
++  - `51876104746` — v1.4.323 成功（208 文件补丁，含后端打包修复；直接应用，无需 3-way；build 8m07s）
 diff --git a/README.md b/README.md
-index c2a1aba54d3..45eabc9e2da 100644
+index 5ba4197694c..902622a8a00 100644
 --- a/README.md
 +++ b/README.md
 @@ -1,5 +1,5 @@
@@ -446,7 +479,7 @@ index c2a1aba54d3..45eabc9e2da 100644
  
  ## Features
 diff --git a/config/electron-builder.config.cjs b/config/electron-builder.config.cjs
-index 1851f11bef8..f5f7c8717cd 100644
+index ef0d32b93de..72024fb51d6 100644
 --- a/config/electron-builder.config.cjs
 +++ b/config/electron-builder.config.cjs
 @@ -117,7 +117,7 @@ const {
@@ -486,7 +519,7 @@ index 1851f11bef8..f5f7c8717cd 100644
    protocols: [{ name: 'Orca', schemes: ['orca'] }],
    releaseInfo: createUpdateManifestReleaseInfo(),
    toolsets: { appimage: '1.0.3' },
-@@ -954,24 +966,33 @@ module.exports = {
+@@ -953,24 +965,33 @@ module.exports = {
      })
    },
    win: {
@@ -525,7 +558,7 @@ index 1851f11bef8..f5f7c8717cd 100644
        {
          from: 'native/windows-cli-launcher/.build/orca.exe',
          to: 'bin/orca.exe'
-@@ -1242,8 +1263,9 @@ module.exports = {
+@@ -1241,8 +1262,9 @@ module.exports = {
    npmRebuild: true,
    publish: {
      provider: 'github',
@@ -538,7 +571,7 @@ index 1851f11bef8..f5f7c8717cd 100644
      releaseType: devChannelRepo ? 'prerelease' : 'draft',
      ...getWindowsUpdateChannelPublishOptions()
 diff --git a/config/localization-coverage-allowlist.json b/config/localization-coverage-allowlist.json
-index d1212363ac2..173c87d7a99 100644
+index deacb87542b..1bd250a939a 100644
 --- a/config/localization-coverage-allowlist.json
 +++ b/config/localization-coverage-allowlist.json
 @@ -483,5 +483,13 @@
@@ -556,18 +589,18 @@ index d1212363ac2..173c87d7a99 100644
    }
  ]
 diff --git a/config/main-blocking-helper-baseline.txt b/config/main-blocking-helper-baseline.txt
-index 227ba515ee0..94c54676d56 100644
+index 436e470048a..9c4805d186e 100644
 --- a/config/main-blocking-helper-baseline.txt
 +++ b/config/main-blocking-helper-baseline.txt
-@@ -57,6 +57,7 @@
- 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
+@@ -56,6 +56,7 @@
  1 src/main/ai-vault/session-titles/session-title-resolver.ts
  4 src/main/amp/hook-service.ts
+ 1 src/main/antigravity/accounts/native-account-host.ts
 +1 src/main/antigravity/antigravity-cli-conversation-fork.ts # why: copies an ACP conversation through the OMP scanner root, whose transcript lookup probes with existsSync before spawning `agy acp session/fork`
- 6 src/main/antigravity/hook-service.ts
- 1 src/main/antigravity/native-account-host.ts
- 3 src/main/antigravity/native-credential-backend.ts
-@@ -538,6 +539,7 @@
+ 2 src/main/antigravity/credentials/native-credential-backend.ts
+ 1 src/main/antigravity/credentials/native-file-credentials.ts
+ 1 src/main/antigravity/credentials/native-wsl-credentials.ts
+@@ -570,6 +571,7 @@
  7 src/main/ipc/filesystem/source-control/filesystem-git-index-handlers.ts
  4 src/main/ipc/filesystem/source-control/filesystem-git-ipc-registration.ts # lazy Git handler groups moved from filesystem.ts
  1 src/main/ipc/filesystem/source-control/filesystem-git-model-discovery-handlers.ts
@@ -575,7 +608,7 @@ index 227ba515ee0..94c54676d56 100644
  1 src/main/ipc/filesystem/source-control/filesystem-git-pull-request-generation-handlers.ts
  3 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
  1 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
-@@ -835,6 +837,7 @@
+@@ -842,6 +844,7 @@
  3 src/main/orcad/serve-startup/orcad-command-startup.ts
  2 src/main/orcad/serve-startup/orcad-ws-port-policy.ts
  3 src/main/orcad/updates/orcad-remote-updater-staging.ts # user-started update staging and its collector only, never startup or a poll: charged for installOrcadBundle (held-fence token file) and the per-generation daemon probes, and the activation lock around the Bun pair record
@@ -584,22 +617,22 @@ index 227ba515ee0..94c54676d56 100644
  7 src/main/persistence/loading-store/profile-loading/loaded-state-parsing.ts
  2 src/main/persistence/loading-store/profile-loading/prepare-loaded-terminal-settings.ts
 diff --git a/config/main-blocking-sqlite-baseline.txt b/config/main-blocking-sqlite-baseline.txt
-index 8b320050d41..aa09ffa000c 100644
+index 847b8a8a530..b0592537816 100644
 --- a/config/main-blocking-sqlite-baseline.txt
 +++ b/config/main-blocking-sqlite-baseline.txt
-@@ -14,6 +14,7 @@
+@@ -21,6 +21,7 @@
  14 src/main/github/pr-watch/pr-pending-actions.ts
  16 src/main/github/pr-watch/pr-watch-tables.ts
  7 src/main/managed-data-accounts/credential-capture.ts
 +7 src/main/orcs-tasks/storage.ts # why: fork-local TODO ledger single-file sqlite snapshot; async/worker conversion is follow-up
  19 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
  4 src/main/native-chat/agent-session-journal/database/journal-checkpoint-owner.ts
- 22 src/main/native-chat/agent-session-journal/database/journal-database.ts
+ 1 src/main/native-chat/agent-session-journal/database/journal-database-saved-chats.ts # moved from journal-database.ts with journalDatabaseHoldsAgentSessions
 diff --git a/config/main-sync-fs-baseline.txt b/config/main-sync-fs-baseline.txt
-index 3cc89ce1c57..a0c6789d407 100644
+index edfc7c95455..98f80f931d4 100644
 --- a/config/main-sync-fs-baseline.txt
 +++ b/config/main-sync-fs-baseline.txt
-@@ -292,6 +292,7 @@
+@@ -288,6 +288,7 @@
  8 src/main/orcad/runtime-launch/windows-breakaway-launcher.ts
  2 src/main/orcad/serve-startup/orcad-cli-launcher.ts
  1 src/main/orcad/serve-startup/orcad-command-arguments.ts
@@ -643,11 +676,27 @@ index 291a9824dee..6fd8b3e29b2 100644
        ${endIf}
      ${elseIf} $R7 != ${ORCA_ERROR_FILE_NOT_FOUND}
        StrCpy ${OUT} "unknown"
+diff --git a/config/orcs-workflow-allowlist.json b/config/orcs-workflow-allowlist.json
+new file mode 100644
+index 00000000000..dfef3b29c95
+--- /dev/null
++++ b/config/orcs-workflow-allowlist.json
+@@ -0,0 +1,10 @@
++{
++  "repository": "LetitiaChan/orca-orcs",
++  "remoteName": "private",
++  "upstreamBlockedRepo": "stablyai/orca",
++  "disableRepositoryActionsWhenAllowlistEmpty": true,
++  "forbidScheduledWorkflows": true,
++  "forbidMacOSRunners": true,
++  "allow": [],
++  "ignoreDynamicPaths": ["dynamic/dependabot/dependabot-updates"]
++}
 diff --git a/config/recurring-timer-baseline.txt b/config/recurring-timer-baseline.txt
-index 381d4bc96ac..05ea9a17b0a 100644
+index 5d663940b17..2158afbec83 100644
 --- a/config/recurring-timer-baseline.txt
 +++ b/config/recurring-timer-baseline.txt
-@@ -43,6 +43,7 @@
+@@ -42,6 +42,7 @@
  1 src/main/orcad/diagnostics/orcad-event-loop-watchdog.ts
  1 src/main/orcad/host-lifecycle/managed-stop/orcad-stop-request-listener.ts
  1 src/main/orcad/instance-lock/orcad-lock-clone-machine.ts
@@ -655,6 +704,707 @@ index 381d4bc96ac..05ea9a17b0a 100644
  1 src/main/plugins/catalog/plugin-auto-updater.ts
  1 src/main/plugins/catalog/plugin-kill-list-service.ts
  1 src/main/plugins/development/plugin-service-housekeeping.ts
+diff --git a/config/scripts/ci/fork-workflows/enforce-private-workflow-allowlist.mjs b/config/scripts/ci/fork-workflows/enforce-private-workflow-allowlist.mjs
+new file mode 100644
+index 00000000000..b404128bb6a
+--- /dev/null
++++ b/config/scripts/ci/fork-workflows/enforce-private-workflow-allowlist.mjs
+@@ -0,0 +1,622 @@
++import { execFileSync } from 'node:child_process'
++import fs from 'node:fs'
++import path from 'node:path'
++import process from 'node:process'
++
++const ROOT_DIR = path.resolve(import.meta.dirname, '../../../..')
++const DEFAULT_CONFIG_PATH = path.join(ROOT_DIR, 'config', 'orcs-workflow-allowlist.json')
++const ZERO_SHA = '0000000000000000000000000000000000000000'
++const ACTIVE_RUN_STATUSES = new Set(['queued', 'in_progress', 'waiting', 'pending', 'requested'])
++
++async function loadYamlParser() {
++  try {
++    const mod = await import('yaml')
++    return typeof mod.parse === 'function' ? mod.parse : null
++  } catch {
++    return null
++  }
++}
++
++export function loadAllowlistConfig(configPath = DEFAULT_CONFIG_PATH) {
++  const raw = fs.readFileSync(configPath, 'utf8')
++  const parsed = JSON.parse(raw)
++  if (!parsed || typeof parsed !== 'object' || typeof parsed.repository !== 'string') {
++    throw new Error(`Invalid workflow allowlist config: ${configPath}`)
++  }
++  const allow = Array.isArray(parsed.allow)
++    ? parsed.allow.map((entry) => normalizeWorkflowPath(entry))
++    : []
++  const ignoreDynamicPaths = Array.isArray(parsed.ignoreDynamicPaths)
++    ? parsed.ignoreDynamicPaths
++    : []
++  return {
++    repository: parsed.repository,
++    remoteName: parsed.remoteName || 'private',
++    upstreamBlockedRepo: parsed.upstreamBlockedRepo || 'stablyai/orca',
++    disableRepositoryActionsWhenAllowlistEmpty:
++      parsed.disableRepositoryActionsWhenAllowlistEmpty !== false,
++    forbidScheduledWorkflows: parsed.forbidScheduledWorkflows !== false,
++    forbidMacOSRunners: parsed.forbidMacOSRunners !== false,
++    allow,
++    ignoreDynamicPaths
++  }
++}
++
++export function normalizeWorkflowPath(filePath) {
++  return String(filePath).replace(/\\/g, '/').replace(/^\.\//, '')
++}
++
++function stripYamlComments(source) {
++  return source
++    .split(/\r?\n/)
++    .map((line) => line.replace(/(^|\s)#.*$/, ''))
++    .join('\n')
++}
++
++function containsMacOSValue(value) {
++  if (typeof value === 'string') {
++    return /\bmacos(?:-[\w.]+)?\b/i.test(value)
++  }
++  if (Array.isArray(value)) {
++    return value.some((item) => containsMacOSValue(item))
++  }
++  if (value && typeof value === 'object') {
++    return Object.values(value).some((item) => containsMacOSValue(item))
++  }
++  return false
++}
++
++export function inspectWorkflowYaml(content, parseYaml) {
++  if (parseYaml) {
++    try {
++      const doc = parseYaml(content)
++      if (doc && typeof doc === 'object') {
++        const trigger = doc.on
++        const hasSchedule =
++          trigger === 'schedule' ||
++          (Array.isArray(trigger) && trigger.includes('schedule')) ||
++          Boolean(
++            trigger && typeof trigger === 'object' && 'schedule' in trigger && trigger.schedule
++          )
++
++        const jobs = doc.jobs && typeof doc.jobs === 'object' ? Object.values(doc.jobs) : []
++        const calledLocalWorkflows = []
++        const hasMacOS = jobs.some((job) => {
++          if (!job || typeof job !== 'object') {
++            return false
++          }
++          if (typeof job.uses === 'string' && job.uses.startsWith('./.github/workflows/')) {
++            calledLocalWorkflows.push(normalizeWorkflowPath(job.uses))
++          }
++          if (containsMacOSValue(job['runs-on'])) {
++            return true
++          }
++          const matrix =
++            job.strategy && typeof job.strategy === 'object' ? job.strategy.matrix : null
++          return containsMacOSValue(matrix)
++        })
++        // Collect remaining local workflow calls even after hasMacOS short-circuits.
++        for (const job of jobs) {
++          if (
++            job &&
++            typeof job === 'object' &&
++            typeof job.uses === 'string' &&
++            job.uses.startsWith('./.github/workflows/')
++          ) {
++            const normalized = normalizeWorkflowPath(job.uses)
++            if (!calledLocalWorkflows.includes(normalized)) {
++              calledLocalWorkflows.push(normalized)
++            }
++          }
++        }
++
++        return { hasSchedule, hasMacOS, calledLocalWorkflows }
++      }
++    } catch {
++      // Fall through to conservative text inspection when YAML cannot be parsed.
++    }
++  }
++
++  const stripped = stripYamlComments(content)
++  const calledLocalWorkflows = []
++  for (const match of stripped.matchAll(/uses:\s*['"]?(\.\/\.github\/workflows\/[^\s'"]+)['"]?/g)) {
++    calledLocalWorkflows.push(normalizeWorkflowPath(match[1]))
++  }
++  return {
++    hasSchedule: /^\s*schedule\s*:/m.test(stripped),
++    hasMacOS: /\bmacos(?:-[\w.]+)?\b/i.test(stripped),
++    calledLocalWorkflows
++  }
++}
++
++function hasTransitiveMacOS(relPath, inspections, visiting = new Set()) {
++  if (visiting.has(relPath)) {
++    return false
++  }
++  const info = inspections.get(relPath)
++  if (!info) {
++    return false
++  }
++  if (info.hasMacOS) {
++    return true
++  }
++  visiting.add(relPath)
++  return (info.calledLocalWorkflows || []).some((callee) =>
++    hasTransitiveMacOS(callee, inspections, visiting)
++  )
++}
++
++export function listLocalWorkflowFiles(rootDir = ROOT_DIR) {
++  const dir = path.join(rootDir, '.github', 'workflows')
++  if (!fs.existsSync(dir)) {
++    return []
++  }
++  return fs
++    .readdirSync(dir, { withFileTypes: true })
++    .filter((entry) => entry.isFile() && /\.ya?ml$/i.test(entry.name))
++    .map((entry) => normalizeWorkflowPath(path.posix.join('.github/workflows', entry.name)))
++    .sort()
++}
++
++export async function validateAllowlistPolicy(config, rootDir = ROOT_DIR) {
++  const parseYaml = await loadYamlParser()
++  const localFiles = listLocalWorkflowFiles(rootDir)
++  const localSet = new Set(localFiles)
++  const violations = []
++  const stats = {
++    totalLocal: localFiles.length,
++    scheduledLocal: 0,
++    macosLocal: 0,
++    allowlisted: config.allow.length
++  }
++
++  const inspections = new Map()
++  for (const relPath of localFiles) {
++    const content = fs.readFileSync(path.join(rootDir, relPath), 'utf8')
++    const info = inspectWorkflowYaml(content, parseYaml)
++    inspections.set(relPath, info)
++  }
++
++  for (const relPath of localFiles) {
++    const info = inspections.get(relPath)
++    if (info?.hasSchedule) {
++      stats.scheduledLocal += 1
++    }
++    if (hasTransitiveMacOS(relPath, inspections)) {
++      stats.macosLocal += 1
++    }
++  }
++
++  for (const relPath of config.allow) {
++    if (!relPath.startsWith('.github/workflows/') || !/\.ya?ml$/i.test(relPath)) {
++      violations.push(`Allowlist entry is not a .github/workflows/*.yml file: ${relPath}`)
++      continue
++    }
++    if (!localSet.has(relPath)) {
++      violations.push(`Allowlist entry does not exist locally: ${relPath}`)
++      continue
++    }
++    const info = inspections.get(relPath)
++    if (config.forbidScheduledWorkflows && info?.hasSchedule) {
++      violations.push(`Allowlist forbids scheduled (cron) workflows: ${relPath}`)
++    }
++    if (config.forbidMacOSRunners && hasTransitiveMacOS(relPath, inspections)) {
++      violations.push(`Allowlist forbids macOS runner workflows: ${relPath}`)
++    }
++  }
++
++  return { violations, stats, inspections }
++}
++
++function runGhApi(endpoint, options = {}) {
++  const args = ['api']
++  if (options.method) {
++    args.push('-X', options.method)
++  }
++  if (options.paginate) {
++    args.push('--paginate')
++  }
++  args.push(endpoint)
++  if (options.input !== undefined) {
++    args.push('--input', '-')
++  }
++
++  try {
++    const stdout = execFileSync('gh', args, {
++      cwd: ROOT_DIR,
++      encoding: 'utf8',
++      input: options.input !== undefined ? JSON.stringify(options.input) : undefined,
++      stdio: ['pipe', 'pipe', 'pipe']
++    })
++    return stdout.trim()
++  } catch (error) {
++    const stderr =
++      error && typeof error === 'object' && 'stderr' in error
++        ? String(error.stderr || '').trim()
++        : ''
++    const message = stderr || (error instanceof Error ? error.message : String(error))
++    throw new Error(`gh api ${options.method || 'GET'} ${endpoint} failed: ${message}`)
++  }
++}
++
++function fetchAllWorkflows(repository) {
++  const raw = runGhApi(`repos/${repository}/actions/workflows`, { paginate: true })
++  if (!raw) {
++    return []
++  }
++  // gh api --paginate concatenates one JSON object per page.
++  const workflows = []
++  let depth = 0
++  let start = -1
++  let inString = false
++  let escaped = false
++  for (let i = 0; i < raw.length; i++) {
++    const ch = raw[i]
++    if (inString) {
++      if (escaped) {
++        escaped = false
++      } else if (ch === '\\') {
++        escaped = true
++      } else if (ch === '"') {
++        inString = false
++      }
++      continue
++    }
++    if (ch === '"') {
++      inString = true
++    } else if (ch === '{') {
++      if (depth === 0) {
++        start = i
++      }
++      depth += 1
++    } else if (ch === '}') {
++      depth -= 1
++      if (depth === 0 && start !== -1) {
++        const page = JSON.parse(raw.slice(start, i + 1))
++        if (Array.isArray(page.workflows)) {
++          workflows.push(...page.workflows)
++        }
++        start = -1
++      }
++    }
++  }
++  return workflows
++}
++
++export function fetchRepositoryActionsPermissions(repository) {
++  const raw = runGhApi(`repos/${repository}/actions/permissions`)
++  return JSON.parse(raw)
++}
++
++export function setRepositoryActionsEnabled(repository, enabled) {
++  runGhApi(`repos/${repository}/actions/permissions`, {
++    method: 'PUT',
++    input: { enabled }
++  })
++}
++
++function fetchActiveRuns(repository) {
++  const raw = runGhApi(`repos/${repository}/actions/runs?per_page=50`)
++  const parsed = raw ? JSON.parse(raw) : { workflow_runs: [] }
++  const runs = Array.isArray(parsed.workflow_runs) ? parsed.workflow_runs : []
++  return runs.filter((run) => ACTIVE_RUN_STATUSES.has(run.status))
++}
++
++function isIgnoredDynamicWorkflow(workflow, ignoreSet) {
++  return ignoreSet.has(workflow.path) || workflow.path.startsWith('dynamic/')
++}
++
++export async function auditRemote(config) {
++  const { violations, stats } = await validateAllowlistPolicy(config)
++  const allowSet = new Set(config.allow)
++  const ignoreSet = new Set(config.ignoreDynamicPaths)
++  const permissions = fetchRepositoryActionsPermissions(config.repository)
++  const workflows = fetchAllWorkflows(config.repository)
++  const activeRuns = fetchActiveRuns(config.repository)
++
++  const unexpectedActive = workflows.filter(
++    (wf) =>
++      !isIgnoredDynamicWorkflow(wf, ignoreSet) && !allowSet.has(wf.path) && wf.state === 'active'
++  )
++  const missingAllowed = config.allow.filter((relPath) => {
++    const wf = workflows.find((item) => item.path === relPath)
++    return !wf || wf.state !== 'active'
++  })
++  const unauthorizedRuns = activeRuns.filter((run) => !allowSet.has(run.path))
++
++  if (
++    config.allow.length === 0 &&
++    config.disableRepositoryActionsWhenAllowlistEmpty &&
++    permissions.enabled
++  ) {
++    violations.push(
++      `Repository Actions is still enabled on ${config.repository} while allowlist is empty`
++    )
++  }
++  for (const wf of unexpectedActive) {
++    violations.push(
++      `Non-allowlisted workflow is active on ${config.repository}: ${wf.path} (id=${wf.id})`
++    )
++  }
++  for (const relPath of missingAllowed) {
++    violations.push(`Allowlisted workflow is not active on ${config.repository}: ${relPath}`)
++  }
++  for (const run of unauthorizedRuns) {
++    violations.push(
++      `Non-allowlisted run is ${run.status} on ${config.repository}: ${run.path} (run=${run.id})`
++    )
++  }
++
++  return {
++    ok: violations.length === 0,
++    violations,
++    stats,
++    permissions,
++    remoteWorkflowCount: workflows.filter((wf) => !isIgnoredDynamicWorkflow(wf, ignoreSet)).length,
++    unexpectedActive,
++    unauthorizedRuns
++  }
++}
++
++export async function applyRemotePolicy(config) {
++  const { violations, stats } = await validateAllowlistPolicy(config)
++  if (violations.length > 0) {
++    throw new Error(`Allowlist policy check failed:\n- ${violations.join('\n- ')}`)
++  }
++
++  const allowSet = new Set(config.allow)
++  const ignoreSet = new Set(config.ignoreDynamicPaths)
++  const actionsTaken = {
++    repoActionsChangedTo: null,
++    disabledWorkflows: [],
++    enabledWorkflows: [],
++    cancelledRuns: []
++  }
++
++  const permissions = fetchRepositoryActionsPermissions(config.repository)
++  const shouldDisableRepoActions =
++    config.allow.length === 0 && config.disableRepositoryActionsWhenAllowlistEmpty
++
++  // Lock repository-level Actions first when allowlist is empty to close any race window.
++  if (shouldDisableRepoActions && permissions.enabled) {
++    setRepositoryActionsEnabled(config.repository, false)
++    actionsTaken.repoActionsChangedTo = false
++  }
++
++  const workflows = fetchAllWorkflows(config.repository)
++  for (const wf of workflows) {
++    if (isIgnoredDynamicWorkflow(wf, ignoreSet)) {
++      continue
++    }
++    const allowed = allowSet.has(wf.path)
++    if (!allowed && wf.state === 'active') {
++      runGhApi(`repos/${config.repository}/actions/workflows/${wf.id}/disable`, { method: 'PUT' })
++      actionsTaken.disabledWorkflows.push({ id: wf.id, path: wf.path })
++    } else if (allowed && wf.state !== 'active') {
++      runGhApi(`repos/${config.repository}/actions/workflows/${wf.id}/enable`, { method: 'PUT' })
++      actionsTaken.enabledWorkflows.push({ id: wf.id, path: wf.path })
++    }
++  }
++
++  const activeRuns = fetchActiveRuns(config.repository)
++  for (const run of activeRuns) {
++    if (!allowSet.has(run.path)) {
++      runGhApi(`repos/${config.repository}/actions/runs/${run.id}/cancel`, { method: 'POST' })
++      actionsTaken.cancelledRuns.push({ id: run.id, path: run.path, status: run.status })
++    }
++  }
++
++  if (!shouldDisableRepoActions && config.allow.length > 0 && !permissions.enabled) {
++    setRepositoryActionsEnabled(config.repository, true)
++    actionsTaken.repoActionsChangedTo = true
++  }
++
++  const finalAudit = await auditRemote(config)
++  if (!finalAudit.ok) {
++    throw new Error(`Post-apply verification failed:\n- ${finalAudit.violations.join('\n- ')}`)
++  }
++
++  return { stats, actionsTaken, finalAudit }
++}
++
++function repoMatchesUrl(repoSlug, remoteUrl) {
++  if (!repoSlug || !remoteUrl) {
++    return false
++  }
++  const escaped = repoSlug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
++  return new RegExp(`[:/]${escaped}(?:\\.git)?(?:$|[/?#])`, 'i').test(remoteUrl)
++}
++
++function readPushUpdatesFromStdin() {
++  if (process.stdin.isTTY) {
++    return []
++  }
++  try {
++    const raw = fs.readFileSync(0, 'utf8')
++    return raw
++      .split(/\r?\n/)
++      .map((line) => line.trim())
++      .filter(Boolean)
++      .map((line) => {
++        const [localRef, localSha, remoteRef, remoteSha] = line.split(/\s+/)
++        return { localRef, localSha, remoteRef, remoteSha }
++      })
++  } catch {
++    return []
++  }
++}
++
++function listWorkflowsInCommit(sha) {
++  if (!sha || sha === ZERO_SHA) {
++    return []
++  }
++  try {
++    const out = execFileSync(
++      'git',
++      ['ls-tree', '-r', '--name-only', sha, '--', '.github/workflows'],
++      {
++        cwd: ROOT_DIR,
++        encoding: 'utf8',
++        stdio: ['ignore', 'pipe', 'pipe']
++      }
++    )
++    return out
++      .split(/\r?\n/)
++      .map((line) => normalizeWorkflowPath(line.trim()))
++      .filter((line) => /\.ya?ml$/i.test(line))
++  } catch {
++    return []
++  }
++}
++
++async function runPrePushGuard(config, remoteName, remoteUrl) {
++  if (repoMatchesUrl(config.upstreamBlockedRepo, remoteUrl)) {
++    console.error(
++      `Blocked: refusing to push to upstream repository (${config.upstreamBlockedRepo}).`
++    )
++    console.error(
++      `Push Orcs changes to the private remote (${config.remoteName} -> ${config.repository}) instead.`
++    )
++    process.exit(1)
++  }
++
++  const isTargetPrivate =
++    remoteName === config.remoteName || repoMatchesUrl(config.repository, remoteUrl)
++  if (!isTargetPrivate) {
++    return
++  }
++
++  if (process.env.ORCS_SKIP_WORKFLOW_GUARD === '1') {
++    console.warn('[orcs-workflow-guard] Skipped because ORCS_SKIP_WORKFLOW_GUARD=1 is set.')
++    return
++  }
++
++  if (process.env.ORCS_WORKFLOW_GUARD_MANAGED === '1') {
++    return
++  }
++
++  const { violations } = await validateAllowlistPolicy(config)
++  if (violations.length > 0) {
++    console.error('[orcs-workflow-guard] Allowlist policy check failed:')
++    for (const item of violations) {
++      console.error(`  - ${item}`)
++    }
++    process.exit(1)
++  }
++
++  if (config.allow.length === 0 && config.disableRepositoryActionsWhenAllowlistEmpty) {
++    const result = await applyRemotePolicy(config)
++    const lockMsg =
++      result.actionsTaken.repoActionsChangedTo === false
++        ? 'disabled repository Actions'
++        : 'repository Actions already disabled'
++    console.log(
++      `[orcs-workflow-guard] Verified ${config.repository}: ${lockMsg}, ${result.actionsTaken.disabledWorkflows.length} newly disabled, 0 non-allowlisted active.`
++    )
++    return
++  }
++
++  // Allowlist is non-empty: check whether this push introduces any new non-allowlisted workflow
++  // that could fire on push/schedule before a post-push API disable completes.
++  const updates = readPushUpdatesFromStdin()
++  const allowSet = new Set(config.allow)
++  const remoteWorkflows = new Set(fetchAllWorkflows(config.repository).map((wf) => wf.path))
++  const newNonAllowlisted = new Set()
++  for (const update of updates) {
++    if (!update.localSha || update.localSha === ZERO_SHA) {
++      continue
++    }
++    for (const wfPath of listWorkflowsInCommit(update.localSha)) {
++      if (!allowSet.has(wfPath) && !remoteWorkflows.has(wfPath)) {
++        newNonAllowlisted.add(wfPath)
++      }
++    }
++  }
++
++  const permissions = fetchRepositoryActionsPermissions(config.repository)
++  if (newNonAllowlisted.size > 0 && permissions.enabled) {
++    console.error(
++      `[orcs-workflow-guard] Blocked push to ${config.repository}: ${newNonAllowlisted.size} new non-allowlisted workflow(s) would activate while Actions is enabled:`
++    )
++    for (const wfPath of [...newNonAllowlisted].sort()) {
++      console.error(`  - ${wfPath}`)
++    }
++    console.error(
++      'Use `pnpm run orcs:push:private -- <ref>` to lock Actions during push and auto-disable new workflows.'
++    )
++    process.exit(1)
++  }
++
++  await applyRemotePolicy(config)
++}
++
++function printUsage() {
++  console.log(`Usage:
++  node config/scripts/ci/fork-workflows/enforce-private-workflow-allowlist.mjs --audit
++  node config/scripts/ci/fork-workflows/enforce-private-workflow-allowlist.mjs --apply
++  node config/scripts/ci/fork-workflows/enforce-private-workflow-allowlist.mjs --pre-push <remote> <url>`)
++}
++
++async function main() {
++  const args = process.argv.slice(2)
++  const mode = args[0]
++  if (!mode || mode === '--help' || mode === '-h') {
++    printUsage()
++    process.exit(0)
++  }
++
++  const config = loadAllowlistConfig()
++
++  if (mode === '--audit') {
++    const result = await auditRemote(config)
++    console.log(
++      `[orcs-workflow-guard] Local workflows: ${result.stats.totalLocal} total (${result.stats.scheduledLocal} scheduled, ${result.stats.macosLocal} macOS), allowlist: ${result.stats.allowlisted}`
++    )
++    console.log(
++      `[orcs-workflow-guard] Remote ${config.repository}: actions.enabled=${result.permissions.enabled}, managed workflows=${result.remoteWorkflowCount}, unexpected active=${result.unexpectedActive.length}, unauthorized runs=${result.unauthorizedRuns.length}`
++    )
++    if (!result.ok) {
++      console.error('[orcs-workflow-guard] Policy violations found:')
++      for (const item of result.violations) {
++        console.error(`  - ${item}`)
++      }
++      process.exit(1)
++    }
++    console.log('[orcs-workflow-guard] Audit passed.')
++    return
++  }
++
++  if (mode === '--apply') {
++    const { stats, actionsTaken, finalAudit } = await applyRemotePolicy(config)
++    console.log(
++      `[orcs-workflow-guard] Local workflows: ${stats.totalLocal} total (${stats.scheduledLocal} scheduled, ${stats.macosLocal} macOS), allowlist: ${stats.allowlisted}`
++    )
++    console.log(
++      `[orcs-workflow-guard] Enforced ${config.repository}: actions.enabled=${finalAudit.permissions.enabled}, disabled=${actionsTaken.disabledWorkflows.length}, enabled=${actionsTaken.enabledWorkflows.length}, cancelledRuns=${actionsTaken.cancelledRuns.length}`
++    )
++    for (const wf of actionsTaken.disabledWorkflows) {
++      console.log(`  - disabled: ${wf.path} (id=${wf.id})`)
++    }
++    console.log('[orcs-workflow-guard] Policy converged and verified.')
++    return
++  }
++
++  if (mode === '--pre-push') {
++    const remoteName = args[1] || ''
++    const remoteUrl = args[2] || ''
++    await runPrePushGuard(config, remoteName, remoteUrl)
++    return
++  }
++
++  console.error(`Unknown argument: ${mode}`)
++  printUsage()
++  process.exit(2)
++}
++
++const isEntrypoint = process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename
++if (isEntrypoint) {
++  main().catch((error) => {
++    console.error(`[orcs-workflow-guard] ${error instanceof Error ? error.message : String(error)}`)
++    process.exit(1)
++  })
++}
+diff --git a/config/scripts/ci/fork-workflows/push-private-with-workflow-guard.mjs b/config/scripts/ci/fork-workflows/push-private-with-workflow-guard.mjs
+new file mode 100644
+index 00000000000..5fc80840233
+--- /dev/null
++++ b/config/scripts/ci/fork-workflows/push-private-with-workflow-guard.mjs
+@@ -0,0 +1,67 @@
++import { spawnSync } from 'node:child_process'
++import path from 'node:path'
++import process from 'node:process'
++import {
++  applyRemotePolicy,
++  fetchRepositoryActionsPermissions,
++  loadAllowlistConfig,
++  setRepositoryActionsEnabled,
++  validateAllowlistPolicy
++} from './enforce-private-workflow-allowlist.mjs'
++
++const ROOT_DIR = path.resolve(import.meta.dirname, '../../../..')
++
++function sleep(ms) {
++  return new Promise((resolve) => setTimeout(resolve, ms))
++}
++
++async function main() {
++  const pushArgs = process.argv.slice(2)
++  const config = loadAllowlistConfig()
++
++  const { violations } = await validateAllowlistPolicy(config)
++  if (violations.length > 0) {
++    console.error('[orcs-push-private] Allowlist policy check failed:')
++    for (const item of violations) {
++      console.error(`  - ${item}`)
++    }
++    process.exit(1)
++  }
++
++  const permissionsBefore = fetchRepositoryActionsPermissions(config.repository)
++  if (permissionsBefore.enabled) {
++    console.log(
++      `[orcs-push-private] Temporarily disabling Actions on ${config.repository} before push...`
++    )
++    setRepositoryActionsEnabled(config.repository, false)
++  }
++
++  const gitArgs = ['push', config.remoteName, ...(pushArgs.length > 0 ? pushArgs : ['local/orcs'])]
++  console.log(`[orcs-push-private] Running: git ${gitArgs.join(' ')}`)
++  const pushResult = spawnSync('git', gitArgs, {
++    cwd: ROOT_DIR,
++    stdio: 'inherit',
++    env: { ...process.env, ORCS_WORKFLOW_GUARD_MANAGED: '1' }
++  })
++
++  if (pushResult.error) {
++    throw pushResult.error
++  }
++
++  // Wait briefly for GitHub to index any newly pushed workflow files before converging.
++  await sleep(3000)
++
++  const { actionsTaken, finalAudit } = await applyRemotePolicy(config)
++  console.log(
++    `[orcs-push-private] Post-push workflow policy converged on ${config.repository}: actions.enabled=${finalAudit.permissions.enabled}, newlyDisabled=${actionsTaken.disabledWorkflows.length}, cancelledRuns=${actionsTaken.cancelledRuns.length}`
++  )
++
++  if (pushResult.status !== 0) {
++    process.exit(pushResult.status ?? 1)
++  }
++}
++
++main().catch((error) => {
++  console.error(`[orcs-push-private] ${error instanceof Error ? error.message : String(error)}`)
++  process.exit(1)
++})
 diff --git a/config/scripts/desktop-distribution/runtime-verification/smoke-packaged-cli.mjs b/config/scripts/desktop-distribution/runtime-verification/smoke-packaged-cli.mjs
 index c61d6558871..8f3c1fdd11d 100644
 --- a/config/scripts/desktop-distribution/runtime-verification/smoke-packaged-cli.mjs
@@ -2068,7 +2818,7 @@ index b864128d626..999bdeb6864 100644
      let cli_path: PathBuf = resources_directory
          .join("app.asar.unpacked")
 diff --git a/package.json b/package.json
-index aa185c65892..76da510da1e 100644
+index 8fc3e5dfa10..bff9724a59d 100644
 --- a/package.json
 +++ b/package.json
 @@ -6,7 +6,8 @@
@@ -2081,16 +2831,28 @@ index aa185c65892..76da510da1e 100644
    },
    "main": "./out/main/index.js",
    "imports": {
-@@ -420,9 +421,6 @@
-     "cloud/**/*.{ts,tsx,js,jsx,mjs,mts,cts}": "oxlint --no-error-on-unmatched-pattern",
-     "{*.{ts,tsx,js,jsx,mjs,mts,cts},!(cloud)/**/*.{ts,tsx,js,jsx,mjs,mts,cts}}": [
+@@ -236,7 +237,10 @@
+     "check:main-blocking-helper-ratchet": "bun config/scripts/static-analysis/ratchets/runtime-lifecycle/check-main-blocking-helper-ratchet.mjs",
+     "check:recurring-timer-ratchet": "node config/scripts/static-analysis/ratchets/runtime-lifecycle/check-recurring-timer-ratchet.mjs",
+     "check:compat-boundary-imports": "node config/scripts/static-analysis/process-boundaries/check-compat-boundary-imports.mjs",
+-    "check:import-boundaries": "bun config/scripts/static-analysis/process-boundaries/check-import-boundaries.mjs"
++    "check:import-boundaries": "bun config/scripts/static-analysis/process-boundaries/check-import-boundaries.mjs",
++    "orcs:workflows:audit": "node config/scripts/ci/fork-workflows/enforce-private-workflow-allowlist.mjs --audit",
++    "orcs:workflows:enforce": "node config/scripts/ci/fork-workflows/enforce-private-workflow-allowlist.mjs --apply",
++    "orcs:push:private": "node config/scripts/ci/fork-workflows/push-private-with-workflow-guard.mjs"
+   },
+   "dependencies": {
+     "@anthropic-ai/claude-agent-sdk": "0.3.346",
+@@ -422,9 +426,6 @@
+   "lint-staged": {
+     "{*,!(src)/**/*,src/*,src/!(packages)/**/*,src/packages/!(xterm)/**/*,src/packages/xterm/*,src/packages/xterm/{scripts,tests}/**/*}.{ts,tsx,js,jsx,mjs,mts,cts}": [
        "oxlint --no-error-on-unmatched-pattern",
 -      "oxlint --config config/oxlint-js-plugins.json --no-error-on-unmatched-pattern",
 -      "ast-grep scan --config config/sgconfig.yml --min-severity warning",
 -      "oxlint --config config/oxlint-react-doctor.json --no-error-on-unmatched-pattern",
        "oxfmt --write --no-error-on-unmatched-pattern"
      ],
-     "{*.{json,css,md,mdx,yml,yaml},!(cloud)/**/*.{json,css,md,mdx,yml,yaml}}": [
+     "*.{json,css,md,mdx,yml,yaml}": [
 diff --git a/resources/build/icon.icns b/resources/build/icon.icns
 index dc390835b5b26da1c8f2bfb2f13c529259ffd263..3fd5e70be425c7c518a44a0f4712c38467c82307 100644
 GIT binary patch
@@ -47345,7 +48107,7 @@ index 00000000000..00d2d583179
 +echo orcs.cmd cannot safely forward orchestration message bodies. Use "%LAUNCHER%" instead. 1>&2
 +exit /b 2
 diff --git a/src/main/ai-vault/structured-sessions/structured-chat-conversation-copy.ts b/src/main/ai-vault/structured-sessions/structured-chat-conversation-copy.ts
-index 30e7b97b087..5ae1e490a34 100644
+index e4843a16dc9..95f221ce33c 100644
 --- a/src/main/ai-vault/structured-sessions/structured-chat-conversation-copy.ts
 +++ b/src/main/ai-vault/structured-sessions/structured-chat-conversation-copy.ts
 @@ -26,6 +26,10 @@ export async function copyStructuredChatConversation(
@@ -47358,10 +48120,10 @@ index 30e7b97b087..5ae1e490a34 100644
 +    }
      throw new Error('This chat is no longer in Orca, so it cannot be copied to a new CLI.')
    }
-   return copyStructuredChatRecordConversation(record, ownership.providerSessionId)
+   if (ownership.role === 'past') {
 diff --git a/src/main/antigravity/antigravity-cli-conversation-fork.ts b/src/main/antigravity/antigravity-cli-conversation-fork.ts
 new file mode 100644
-index 00000000000..e00a008ed3b
+index 00000000000..663782257eb
 --- /dev/null
 +++ b/src/main/antigravity/antigravity-cli-conversation-fork.ts
 @@ -0,0 +1,115 @@
@@ -47377,10 +48139,10 @@ index 00000000000..e00a008ed3b
 +  AiVaultPrepareSessionResumeArgs,
 +  AiVaultPrepareSessionResumeResult
 +} from '../../shared/ai-vault/resume/ai-vault-resume-preparation'
-+import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
-+import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
-+import { antigravityUserHome } from './antigravity-chat-user-skills'
-+import { antigravityHostAccountHome } from './antigravity-host-acp'
++import { ANTIGRAVITY_LAUNCH_SPEC } from './acp/antigravity-acp-launch-spec'
++import { isSafeAntigravityConversationId } from './transcripts/antigravity-brain-paths'
++import { antigravityUserHome } from './chat/antigravity-chat-user-skills'
++import { antigravityHostAccountHome } from './acp/antigravity-host-acp'
 +
 +const CLI_FORK_COPY_TIMEOUT_MS = 60_000
 +
@@ -47553,19 +48315,32 @@ index 27dd4db9c94..dc3cc704efb 100644
  }
  
  /** The user's CLAUDE_CONFIG_DIR from the login shell, folders Orca saw Claude use, and account homes. */
-diff --git a/src/main/cli/installation/cli-install-location.ts b/src/main/cli/installation/cli-install-location.ts
-index e64c5f012a3..01dcb3fbc9f 100644
---- a/src/main/cli/installation/cli-install-location.ts
-+++ b/src/main/cli/installation/cli-install-location.ts
-@@ -71,6 +71,9 @@ export abstract class CliInstallLocation {
-       // Why: development builds must not claim the production shell command.
-       return DEV_COMMAND_NAME
-     }
-+    if (this.platform === 'win32' && this.isPackaged) {
-+      return 'orcs'
-+    }
-     return this.platform === 'linux' ? LINUX_CLI_COMMAND_NAME : 'orca'
+diff --git a/src/main/cli/command-paths/cli-path-registration.test.ts b/src/main/cli/command-paths/cli-path-registration.test.ts
+index 4b4ca7aa8e4..f0dd7f47430 100644
+--- a/src/main/cli/command-paths/cli-path-registration.test.ts
++++ b/src/main/cli/command-paths/cli-path-registration.test.ts
+@@ -14,7 +14,7 @@ describe('Windows CLI PATH registration with quoted entries', () => {
+       const resourcesPath = join(localAppData, 'Programs', 'orca', 'resources')
+       const binDir = join(resourcesPath, 'bin')
+       mkdirSync(binDir, { recursive: true })
+-      writeFileSync(join(binDir, 'orca.exe'), 'stub')
++      writeFileSync(join(binDir, 'orcs.exe'), 'stub')
+ 
+       let registryPath = `"%LOCALAPPDATA%\\Programs\\orca\\resources\\bin\\";C:\\Tools`
+       const written: [string, boolean][] = []
+diff --git a/src/main/cli/installation/cli-install-environment.ts b/src/main/cli/installation/cli-install-environment.ts
+index 20e42ab7c68..6e95456b2ca 100644
+--- a/src/main/cli/installation/cli-install-environment.ts
++++ b/src/main/cli/installation/cli-install-environment.ts
+@@ -67,6 +67,9 @@ function resolveCommandName(
+     // Why: development builds must not claim the production shell command.
+     return DEV_COMMAND_NAME
    }
++  if (platform === 'win32' && isPackaged) {
++    return 'orcs'
++  }
+   return platform === 'linux' ? LINUX_CLI_COMMAND_NAME : 'orca'
+ }
  
 diff --git a/src/main/cli/packaged-assets/bundled-cli-launcher-path.ts b/src/main/cli/packaged-assets/bundled-cli-launcher-path.ts
 index 5bb5eb99e6a..8e97b0cf86e 100644
@@ -47581,7 +48356,7 @@ index 5bb5eb99e6a..8e97b0cf86e 100644
    return null
  }
 diff --git a/src/main/filesystem/local-file-io/filesystem-path-containment.ts b/src/main/filesystem/local-file-io/filesystem-path-containment.ts
-index 2de61e0ab2d..d4b5d2d8ce5 100644
+index b101a087174..03585770d2b 100644
 --- a/src/main/filesystem/local-file-io/filesystem-path-containment.ts
 +++ b/src/main/filesystem/local-file-io/filesystem-path-containment.ts
 @@ -172,6 +172,28 @@ export function validateGitRelativeFilePath(worktreePath: string, filePath: stri
@@ -47614,21 +48389,21 @@ index 2de61e0ab2d..d4b5d2d8ce5 100644
    const pattern = /^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/
    if (!pattern.test(value)) {
 diff --git a/src/main/git/source-control/input-stamps/stamped-git-config-parser.ts b/src/main/git/source-control/input-stamps/stamped-git-config-parser.ts
-index 49413206cff..ab4ddb40065 100644
+index adb900c37fd..2f00a83769d 100644
 --- a/src/main/git/source-control/input-stamps/stamped-git-config-parser.ts
 +++ b/src/main/git/source-control/input-stamps/stamped-git-config-parser.ts
-@@ -15,6 +15,7 @@ export type StampedGitConfigKey =
-   | 'core.untrackedcache'
-   | 'feature.manyfiles'
+@@ -19,6 +19,7 @@ export type StampedGitConfigKey =
+   | 'mailmap.file'
+   | 'mailmap.blob'
    | 'lfs.storage'
 +  | 'submodule.recurse'
  
  const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
    ['attr.tree', 'attr.tree'],
-@@ -22,9 +23,34 @@ const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
-   ['status.showuntrackedfiles', 'status.showuntrackedfiles'],
-   ['core.untrackedcache', 'core.untrackedcache'],
+@@ -30,9 +31,34 @@ const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
    ['feature.manyfiles', 'feature.manyfiles'],
+   ['mailmap.file', 'mailmap.file'],
+   ['mailmap.blob', 'mailmap.blob'],
 -  ['lfs.storage', 'lfs.storage']
 +  ['lfs.storage', 'lfs.storage'],
 +  ['submodule.recurse', 'submodule.recurse']
@@ -47662,7 +48437,7 @@ index 49413206cff..ab4ddb40065 100644
    values: Map<StampedGitConfigKey, string>
    diffTextconvDrivers: Set<string>
 diff --git a/src/main/git/source-control/mutations/git-conflict-operation.ts b/src/main/git/source-control/mutations/git-conflict-operation.ts
-index e6cb26ce4b8..a35e8ebcaef 100644
+index b70119e60f4..cee24588982 100644
 --- a/src/main/git/source-control/mutations/git-conflict-operation.ts
 +++ b/src/main/git/source-control/mutations/git-conflict-operation.ts
 @@ -19,9 +19,10 @@ import { assertOperationRunIdentity } from './operation-run-identity'
@@ -47686,11 +48461,11 @@ index e6cb26ce4b8..a35e8ebcaef 100644
 +  options: Pick<GitRuntimeOptions, 'wslDistro'> = {},
 +  resolvedGitDir?: string
  ): Promise<Exclude<GitConflictOperation, 'unknown'> | 'git am' | null> {
--  const gitDir = await resolveGitDir(worktreePath, options)
-+  const gitDir = resolvedGitDir ?? (await resolveGitDir(worktreePath, options))
-   const mergeHead = path.join(gitDir, 'MERGE_HEAD')
-   const cherryPickHead = path.join(gitDir, 'CHERRY_PICK_HEAD')
-   const revertHead = path.join(gitDir, 'REVERT_HEAD')
+-  return readOperationInGitDir(await resolveGitDir(worktreePath, options))
++  return readOperationInGitDir(resolvedGitDir ?? (await resolveGitDir(worktreePath, options)))
+ }
+ 
+ export async function readOperationInGitDir(
 diff --git a/src/main/git/source-control/mutations/operation-run-identity.ts b/src/main/git/source-control/mutations/operation-run-identity.ts
 index 6ffa6dce6aa..740ed7443d3 100644
 --- a/src/main/git/source-control/mutations/operation-run-identity.ts
@@ -47772,20 +48547,6 @@ index 00000000000..f15d1815778
 +  }
 +  return absolutePath
 +}
-diff --git a/src/main/git/source-control/status/get-status-options.ts b/src/main/git/source-control/status/get-status-options.ts
-index ea0f8fea1e6..13177daa9f3 100644
---- a/src/main/git/source-control/status/get-status-options.ts
-+++ b/src/main/git/source-control/status/get-status-options.ts
-@@ -3,8 +3,8 @@ import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options
- 
- export type GetStatusOptions = GitRuntimeOptions & {
-   includeIgnored?: boolean
--  includeLineStats?: boolean
-   includeUpstreamStatus?: boolean
-+  includeLineStats?: boolean
-   reuseLineStats?: boolean
-   /** Omit to hide the branch chip and skip its ranged diff. */
-   branchLineTotalMergeBase?: string
 diff --git a/src/main/git/source-control/status/status-index-lock-wait.ts b/src/main/git/source-control/status/status-index-lock-wait.ts
 index 7b4ceae16e6..30f019e2082 100644
 --- a/src/main/git/source-control/status/status-index-lock-wait.ts
@@ -47809,7 +48570,7 @@ index 7b4ceae16e6..30f019e2082 100644
        staleIndexLocks.delete(lockPath)
        return
 diff --git a/src/main/git/source-control/status/status-line-stats.ts b/src/main/git/source-control/status/status-line-stats.ts
-index fedb6fc560e..71c2ddb3aac 100644
+index a74264fcb4b..3e825b16734 100644
 --- a/src/main/git/source-control/status/status-line-stats.ts
 +++ b/src/main/git/source-control/status/status-line-stats.ts
 @@ -191,7 +191,8 @@ async function readNumstatThroughSettledCache(
@@ -47832,18 +48593,20 @@ index fedb6fc560e..71c2ddb3aac 100644
    // Approximates status's rename policy: -M only for areas where status reported a rename.
    const [stagedPass, unstagedPass, untrackedStats] = await Promise.all([
 diff --git a/src/main/git/source-control/status/status-porcelain-stream.ts b/src/main/git/source-control/status/status-porcelain-stream.ts
-index 9570fa85b16..4393298810a 100644
+index 75a8f99ddb5..88146ef3d0b 100644
 --- a/src/main/git/source-control/status/status-porcelain-stream.ts
 +++ b/src/main/git/source-control/status/status-porcelain-stream.ts
-@@ -3,6 +3,7 @@ import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-
- import { isIncompleteChildOutput } from '../../../../shared/process-streams/bounded-child-output-drain'
- import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
- import { DEFAULT_GIT_MAX_BUFFER } from '../../command-runner/git-exec-options'
-+import type { StampedGitConfig } from '../input-stamps/stamped-git-config'
+@@ -10,8 +10,8 @@ import {
+ } from '../../command-runner/git-exec-options'
  import type { GetStatusOptions } from './get-status-options'
- import { listUntrackedDirectoryFiles, readUntrackedScan } from './status-untracked-directories'
- 
-@@ -15,10 +16,14 @@ export type StatusPorcelainRead = {
+ import type { StampedGitConfig } from '../input-stamps/stamped-git-config'
++import { isGitConfigTrue } from '../input-stamps/stamped-git-config-parser'
+ import {
+-  isGitConfigTrue,
+   listUntrackedDirectoryFiles,
+   readStatusStampedGitConfig,
+   resolveUntrackedScan
+@@ -30,10 +30,14 @@ type PorcelainScanOptions = GetStatusOptions & Pick<GitStreamOptions, 'useConfig
  
  // Keep non-ASCII paths readable instead of Git's octal escapes.
  const STATUS_ARGS = ['-c', 'core.quotePath=false', 'status', '--porcelain=v2', '--branch']
@@ -47858,7 +48621,7 @@ index 9570fa85b16..4393298810a 100644
  // Expansion fallbacks (many or out-of-cwd directories) tend to persist; retry the cheap scan only occasionally.
  const EXPANSION_FALLBACK_RETRY_MS = 60_000
  
-@@ -35,7 +40,8 @@ export async function readStatusPorcelain(
+@@ -65,7 +69,8 @@ export async function readStatusPorcelain(
    worktreePath: string,
    options: GetStatusOptions,
    limit: number,
@@ -47866,65 +48629,135 @@ index 9570fa85b16..4393298810a 100644
 +  sharedLinks: readonly string[],
 +  readConfig?: () => Promise<StampedGitConfig | null>
  ): Promise<StatusPorcelainRead> {
-   // Git never uses the untracked cache when it also collects ignored paths.
-   if (options.includeIgnored) {
-@@ -49,8 +55,31 @@ export async function readStatusPorcelain(
-   ) {
-     return streamAllUntracked(worktreePath, options, limit, sharedLinks)
-   }
-+  if (expansionNeeded.get(worktreeKey) === undefined) {
-+    // A scan with no collapsed directories is already the full answer, so clean repositories read no config.
-+    const read = await streamStatusPorcelain(
-+      NORMAL_UNTRACKED_STATUS_ARGS,
+   const worktreeKey = JSON.stringify([worktreePath, options.wslDistro ?? ''])
+   const fallbackAtMs = expansionFallbackAtMs.get(worktreeKey)
+@@ -76,28 +81,86 @@ export async function readStatusPorcelain(
+     (fallbackAtMs !== undefined && performance.now() - fallbackAtMs < EXPANSION_FALLBACK_RETRY_MS)
+   // Only periodic refreshes of a viewed checkout reuse line stats; cleanup sweeps must not probe every checkout.
+   const periodicRefresh = options.admissionTier === 'background' && options.reuseLineStats === true
+-  const stampedConfig =
+-    forceAll && !periodicRefresh
+-      ? undefined
+-      : await readStatusStampedGitConfig(worktreePath, options)
++  let stampedConfigRead: Promise<StampedGitConfig | null> | null = null
++  const loadStampedConfig = (): Promise<StampedGitConfig | null> =>
++    (stampedConfigRead ??= (
++      readConfig ?? (() => readStatusStampedGitConfig(worktreePath, options))
++    )())
++  const currentStampedConfig = (): Promise<StampedGitConfig | null | undefined> =>
++    stampedConfigRead ?? Promise.resolve(undefined)
+   // Probe on every refresh: status restarts a stopped daemon, so a remembered answer could revive one.
+-  const reuseFsmonitor =
+-    periodicRefresh &&
+-    isGitConfigTrue(stampedConfig?.values.get('core.fsmonitor')) &&
+-    // Status also runs inside each submodule, where it could start another daemon.
+-    !stampedConfig?.hasSubmodules &&
+-    (await hasRunningFsmonitor(worktreePath, options))
+-  const scanOptions: PorcelainScanOptions = reuseFsmonitor
+-    ? { ...options, useConfiguredFsmonitor: true }
+-    : options
++  let scanOptions: PorcelainScanOptions = options
++  if (periodicRefresh) {
++    const stamped = await loadStampedConfig()
++    const reuseFsmonitor =
++      isGitConfigTrue(stamped?.values.get('core.fsmonitor')) &&
++      // Status also runs inside each submodule, where it could start another daemon.
++      !stamped?.hasSubmodules &&
++      (await hasRunningFsmonitor(worktreePath, options))
++    if (reuseFsmonitor) {
++      scanOptions = { ...options, useConfiguredFsmonitor: true }
++    }
++  }
+   const streamAllUntracked = async (): Promise<StatusPorcelainRead> => {
+     const ignoredArgs = options.includeIgnored ? ['--ignored=matching'] : []
+     const args = [...STATUS_ARGS, ALL_UNTRACKED_FILES_ARG, ...ignoredArgs]
+     const read = await streamStatusPorcelain(args, worktreePath, scanOptions, limit, sharedLinks)
+-    return { ...read, stampedConfig }
++    return { ...read, stampedConfig: await currentStampedConfig() }
++  }
++  const finishUntrackedExpansion = async (
++    read: StatusPorcelainRead
++  ): Promise<StatusPorcelainRead> => {
++    const expanded = await expandUntrackedDirectories(
++      read,
 +      worktreePath,
 +      options,
 +      limit,
 +      sharedLinks
 +    )
++    if (expanded) {
++      expansionFallbackAtMs.delete(worktreeKey)
++      return { ...expanded, stampedConfig: await currentStampedConfig() }
++    }
++    if (!options.signal?.aborted) {
++      expansionFallbackAtMs.set(worktreeKey, performance.now())
++    }
++    return streamAllUntracked()
++  }
++  if (forceAll) {
++    return streamAllUntracked()
++  }
++  if (expansionNeeded.get(worktreeKey) === undefined) {
++    // A scan with no collapsed directories is already the full answer, so clean repositories read no config.
++    const read = await streamStatusPorcelain(
++      NORMAL_UNTRACKED_STATUS_ARGS,
++      worktreePath,
++      scanOptions,
++      limit,
++      sharedLinks
++    )
 +    if (read.error !== undefined || read.parser.untrackedDirectoryPaths().length === 0) {
-+      return read
++      return { ...read, stampedConfig: await currentStampedConfig() }
 +    }
 +    expansionNeeded.set(worktreeKey, true)
-+    const scan = await readUntrackedScan(worktreePath, options, readConfig)
++    const scan = resolveUntrackedScan(await loadStampedConfig())
 +    if (scan === 'configured-all') {
 +      // The repository asks for every untracked file itself; the normal-mode probe predates that answer.
-+      return streamStatusPorcelain(STATUS_ARGS, worktreePath, options, limit, sharedLinks)
++      const configured = await streamStatusPorcelain(
++        STATUS_ARGS,
++        worktreePath,
++        scanOptions,
++        limit,
++        sharedLinks
++      )
++      return { ...configured, stampedConfig: await currentStampedConfig() }
 +    }
 +    if (scan === 'uall') {
-+      return streamAllUntracked(worktreePath, options, limit, sharedLinks)
++      return streamAllUntracked()
 +    }
-+    return finishUntrackedExpansion(read, worktreePath, options, limit, sharedLinks, worktreeKey)
-+  }
++    return finishUntrackedExpansion(read)
+   }
    // -uall bypasses the untracked cache unless configured, so scan in the configured mode and list only collapsed rows.
--  const scan = await readUntrackedScan(worktreePath, options)
-+  const scan = await readUntrackedScan(worktreePath, options, readConfig)
+-  const scan = forceAll ? 'uall' : resolveUntrackedScan(stampedConfig ?? null)
++  const scan = resolveUntrackedScan(await loadStampedConfig())
    if (scan === 'uall') {
-     return streamAllUntracked(worktreePath, options, limit, sharedLinks)
+     return streamAllUntracked()
    }
-@@ -58,6 +87,22 @@ export async function readStatusPorcelain(
+@@ -109,17 +172,14 @@ export async function readStatusPorcelain(
+     sharedLinks
+   )
    if (read.error !== undefined || scan === 'configured-all') {
-     return read
+-    return { ...read, stampedConfig }
+-  }
+-  const expanded = await expandUntrackedDirectories(read, worktreePath, options, limit, sharedLinks)
+-  if (expanded) {
+-    expansionFallbackAtMs.delete(worktreeKey)
+-    return { ...expanded, stampedConfig }
++    return { ...read, stampedConfig: await currentStampedConfig() }
    }
+-  if (!options.signal?.aborted) {
+-    expansionFallbackAtMs.set(worktreeKey, performance.now())
 +  if (read.parser.untrackedDirectoryPaths().length === 0) {
 +    // Nothing expands any more; the next read can use the cheaper probe.
 +    expansionNeeded.delete(worktreeKey)
-+    return read
-+  }
-+  return finishUntrackedExpansion(read, worktreePath, options, limit, sharedLinks, worktreeKey)
-+}
-+
-+async function finishUntrackedExpansion(
-+  read: StatusPorcelainRead,
-+  worktreePath: string,
-+  options: GetStatusOptions,
-+  limit: number,
-+  sharedLinks: readonly string[],
-+  worktreeKey: string
-+): Promise<StatusPorcelainRead> {
-   const expanded = await expandUntrackedDirectories(read, worktreePath, options, limit, sharedLinks)
-   if (expanded) {
-     expansionFallbackAtMs.delete(worktreeKey)
-@@ -146,7 +191,9 @@ async function collectStatusPorcelain(
++    return { ...read, stampedConfig: await currentStampedConfig() }
+   }
+-  return streamAllUntracked()
++  return finishUntrackedExpansion(read)
+ }
+ 
+ /** Null asks for a `-uall` rescan. */
+@@ -183,7 +243,9 @@ async function collectStatusPorcelain(
    const parser = new StatusPorcelainParser(sharedLinks)
    let receivedBytes = 0
    try {
@@ -47936,19 +48769,25 @@ index 9570fa85b16..4393298810a 100644
        wslDistro: options.wslDistro,
        admissionTier: options.admissionTier,
 diff --git a/src/main/git/source-control/status/status-read.ts b/src/main/git/source-control/status/status-read.ts
-index c856bec01a3..5e917b2f847 100644
+index 371d3e46d44..b5fc9c913b8 100644
 --- a/src/main/git/source-control/status/status-read.ts
 +++ b/src/main/git/source-control/status/status-read.ts
-@@ -19,6 +19,8 @@ import { readIndexRowsPastLimit } from './status-index-past-limit'
+@@ -15,11 +15,13 @@ import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-met
+ import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+ import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
+ import { readStatusPorcelain } from './status-porcelain-stream'
+-import { readIgnoreCaseForStatus } from './status-untracked-directories'
++import { readIgnoreCaseForStatus, readStatusStampedGitConfig } from './status-untracked-directories'
+ import { readIndexRowsPastLimit } from './status-index-past-limit'
  import { waitForIndexLockRelease } from './status-index-lock-wait'
  import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
  import type { GetStatusOptions } from './get-status-options'
 +import { resolveGitDir } from '../resolve-git-dir'
-+import { readStampedGitConfig, type StampedGitConfig } from '../input-stamps/stamped-git-config'
++import type { StampedGitConfig } from '../input-stamps/stamped-git-config'
  import { statusReadLeaseOwner } from '../git-read-cache-invalidation'
  import { readRebaseIndexObservation } from '../mutations/rebase-index-observation'
  import { detectConflictOperation } from '../mutations/git-conflict-operation'
-@@ -68,6 +70,7 @@ function getStatusReadKey(worktreePath: string, options: GetStatusOptions): stri
+@@ -70,6 +72,7 @@ function getStatusReadKey(worktreePath: string, options: GetStatusOptions): stri
    return `${getStatusLineStatsCacheKey(worktreePath, options)}\0${stableInFlightKey([
      options.admissionTier ?? 'status',
      options.includeIgnored === true,
@@ -47956,14 +48795,14 @@ index c856bec01a3..5e917b2f847 100644
      options.includeLineStats !== false,
      options.includeUpstreamStatus !== false,
      options.reuseLineStats === true,
-@@ -110,15 +113,20 @@ async function runGetStatus(
+@@ -112,15 +115,20 @@ async function runGetStatus(
    let readError: string | undefined
    const limit = resolveGitStatusLimit(options.limit)
  
 +  // One config snapshot serves the untracked scan, line-stat stamps and submodule.recurse.
 +  let stampedConfigRead: Promise<StampedGitConfig | null> | null = null
 +  const readStampedConfig = (): Promise<StampedGitConfig | null> =>
-+    (stampedConfigRead ??= readStampedGitConfig(worktreePath, options))
++    (stampedConfigRead ??= readStatusStampedGitConfig(worktreePath, options))
    // Inside the shared lease, so callers arriving during the wait join this read.
 -  await waitForIndexLockRelease(worktreePath, options)
 +  const gitDir = await resolveGitDir(worktreePath, options)
@@ -47979,7 +48818,7 @@ index c856bec01a3..5e917b2f847 100644
    ])
    // The paused run's identity is read before the porcelain snapshot starts and again after it ends
    // (below); equal readings bracket the snapshot, so its view and identity belong to one run,
-@@ -127,13 +135,14 @@ async function runGetStatus(
+@@ -129,14 +137,15 @@ async function runGetStatus(
    const identityBeforeSnapshot = await readOperationRunIdentity(
      worktreePath,
      conflictOperation,
@@ -47990,13 +48829,14 @@ index c856bec01a3..5e917b2f847 100644
    const {
      parser,
      stoppedEarly,
-     error: statusError
+     error: statusError,
+     stampedConfig: porcelainStampedConfig
 -  } = await readStatusPorcelain(worktreePath, options, limit, sharedLinks)
 +  } = await readStatusPorcelain(worktreePath, options, limit, sharedLinks, readStampedConfig)
    let didHitLimit = false
    if (statusError === undefined) {
      didHitLimit = stoppedEarly
-@@ -178,7 +187,9 @@ async function runGetStatus(
+@@ -187,7 +196,9 @@ async function runGetStatus(
      entries = await reconcileDriveCheckoutSuspects(worktreePath, entries, options)
    }
    if (statusSucceeded) {
@@ -48006,8 +48846,8 @@ index c856bec01a3..5e917b2f847 100644
 +    )
    }
  
-   let isOwnedPushTarget = false
-@@ -247,7 +258,7 @@ async function runGetStatus(
+   const probesUpstream = options.includeUpstreamStatus !== false
+@@ -273,7 +284,7 @@ async function runGetStatus(
        writeToken: lineStatsWriteToken,
        reuse: options.reuseLineStats === true,
        isAborted: () => options.signal?.aborted === true,
@@ -48016,7 +48856,7 @@ index c856bec01a3..5e917b2f847 100644
        ...(branchLineTotalInput ? { branchLineTotal: branchLineTotalInput } : {})
      })
      branchLineTotal = lineStats.branchLineTotal
-@@ -266,7 +277,7 @@ async function runGetStatus(
+@@ -295,7 +306,7 @@ async function runGetStatus(
  
    // A different reading now means the run changed while the snapshot was taken.
    const operationRunIdentity = await readStableRunIdentity(identityBeforeSnapshot, () =>
@@ -48026,37 +48866,24 @@ index c856bec01a3..5e917b2f847 100644
    const indexObservation =
      statusSucceeded && conflictOperation === 'rebase'
 diff --git a/src/main/git/source-control/status/status-untracked-directories.ts b/src/main/git/source-control/status/status-untracked-directories.ts
-index 8f5aadc4133..762a718ceee 100644
+index bfbadf162e9..c63c92bd034 100644
 --- a/src/main/git/source-control/status/status-untracked-directories.ts
 +++ b/src/main/git/source-control/status/status-untracked-directories.ts
-@@ -1,5 +1,10 @@
+@@ -1,9 +1,10 @@
  import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
--import { readStampedGitConfig, type StampedGitConfigKey } from '../input-stamps/stamped-git-config'
-+import {
+ import {
+-  readStampedGitConfig,
+-  type StampedGitConfig,
 +  isGitConfigFalse,
 +  isGitConfigTrue,
-+  type StampedGitConfigKey
+   type StampedGitConfigKey
+-} from '../input-stamps/stamped-git-config'
 +} from '../input-stamps/stamped-git-config-parser'
 +import { readStampedGitConfig, type StampedGitConfig } from '../input-stamps/stamped-git-config'
  import type { GetStatusOptions } from './get-status-options'
  import { bulkPathspecCommands } from '../git-pathspec'
  
-@@ -14,10 +19,12 @@ const LIST_OTHER_FILES_ARGS = ['ls-files', '--others', '--exclude-standard', '-z
- /** Git's untracked cache only serves scans in its stored mode, which follows `status.showUntrackedFiles`. */
- export async function readUntrackedScan(
-   worktreePath: string,
--  options: GetStatusOptions
-+  options: GetStatusOptions,
-+  readConfig: () => Promise<StampedGitConfig | null> = () =>
-+    readStampedGitConfig(worktreePath, options)
- ): Promise<UntrackedScan> {
-   // Network-share mtimes cannot vouch for the cache; unstampable (WSL) config would cost a read per poll.
--  const config = isUncPath(worktreePath) ? null : await readStampedGitConfig(worktreePath, options)
-+  const config = isUncPath(worktreePath) ? null : await readConfig()
-   if (!config) {
-     return 'uall'
-   }
-@@ -26,33 +33,23 @@ export async function readUntrackedScan(
+@@ -35,29 +36,19 @@ export function resolveUntrackedScan(config: StampedGitConfig | null): Untracked
      return 'configured-all'
    }
    // Without a cache the configured scan costs as much as -uall, so the extra listing would be pure overhead.
@@ -48068,22 +48895,28 @@ index 8f5aadc4133..762a718ceee 100644
  function isUntrackedCacheEnabled(values: ReadonlyMap<StampedGitConfigKey, string>): boolean {
 -  const cache = values.get('core.untrackedcache')?.trim().toLowerCase()
 -  if (cache !== undefined && cache !== 'keep') {
--    return isGitTrue(cache)
 +  const cache = values.get('core.untrackedcache')
 +  if (cache !== undefined && cache.trim().toLowerCase() !== 'keep') {
-+    return isGitConfigTrue(cache)
+     return isGitConfigTrue(cache)
    }
    // feature.manyFiles turns the cache on unless core.untrackedCache says otherwise.
--  const manyFiles = values.get('feature.manyfiles')?.trim().toLowerCase()
--  return manyFiles !== undefined && isGitTrue(manyFiles)
--}
--
--function isGitTrue(value: string): boolean {
--  return ['yes', 'true', 'on'].includes(value) || (/^[+-]?\d+$/.test(value) && Number(value) !== 0)
-+  return isGitConfigTrue(values.get('feature.manyfiles'))
+   return isGitConfigTrue(values.get('feature.manyfiles'))
  }
  
- function isUncPath(worktreePath: string): boolean {
+-export function isGitConfigTrue(value: string | undefined): boolean {
+-  if (value === undefined) {
+-    return false
+-  }
+-  const trimmed = value.trim().toLowerCase()
+-  return (
+-    ['yes', 'true', 'on'].includes(trimmed) || (/^[+-]?\d+$/.test(trimmed) && Number(trimmed) !== 0)
+-  )
+-}
+-
+ /** Reuse the stamped config read during porcelain scanning; otherwise read alongside follow-up probes. */
+ export function readIgnoreCaseForStatus(
+   worktreePath: string,
+@@ -79,11 +70,6 @@ function isUncPath(worktreePath: string): boolean {
    return worktreePath.startsWith('\\\\') || worktreePath.startsWith('//')
  }
  
@@ -48142,6 +48975,20 @@ index 767163be0b0..408d00e9465 100644
    try {
      const { stdout } = await gitExecFileAsync(
        ['config', '--bool', '--get', 'submodule.recurse'],
+diff --git a/src/main/git/source-control/upstream/gone-upstream-status.performance.test.ts b/src/main/git/source-control/upstream/gone-upstream-status.performance.test.ts
+index 5e50576dbdf..97202ddf680 100644
+--- a/src/main/git/source-control/upstream/gone-upstream-status.performance.test.ts
++++ b/src/main/git/source-control/upstream/gone-upstream-status.performance.test.ts
+@@ -74,7 +74,8 @@ afterEach(async () => {
+ 
+ describe('gone upstream status polling', () => {
+   it('reads only status until the config changes, while the tracked ref stays deleted', async () => {
+-    const configReads = ['config --list --show-origin -z', 'status', 'config --list -z']
++    // The clean untracked-directory probe runs status before the stamped config read.
++    const configReads = ['status', 'config --list --show-origin -z', 'config --list -z']
+     const gone = { hasUpstream: false, upstreamName: 'origin/feat', hasConfiguredPushTarget: true }
+     settleStampClock()
+     const spawned = recordStatusReadGit()
 diff --git a/src/main/i18n/main-i18n.ts b/src/main/i18n/main-i18n.ts
 index 494f5d9efd1..aba7c16f1c3 100644
 --- a/src/main/i18n/main-i18n.ts
@@ -48220,7 +49067,7 @@ index 1e4edc6055b..1233a6c53f6 100644
      registerFilesystemGitRebaseHandlers(context, ipc)
 diff --git a/src/main/ipc/filesystem/source-control/filesystem-git-nested-commit-generation-handlers.ts b/src/main/ipc/filesystem/source-control/filesystem-git-nested-commit-generation-handlers.ts
 new file mode 100644
-index 00000000000..a7e1a3b545c
+index 00000000000..ad20f371eb5
 --- /dev/null
 +++ b/src/main/ipc/filesystem/source-control/filesystem-git-nested-commit-generation-handlers.ts
 @@ -0,0 +1,108 @@
@@ -48238,9 +49085,9 @@ index 00000000000..a7e1a3b545c
 +} from '../../../text-generation/commit-message-text-generation'
 +import type { GenerateCommitMessageResult } from '../../../text-generation/source-control-text-generation-types'
 +import { getStagedCommitContext } from '../../../git/source-control/mutations/staged-commit-context'
-+import { SSH_HOST_NOT_SERVED_MESSAGE } from '../../../providers/ssh-host-not-served-error'
-+import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
-+import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
++import { sshHostNotServedMessage } from '../../../providers/ssh-host-not-served-error'
++import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
++import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 +import { prepareLocalCommitMessageAgentEnv } from '../../../text-generation/execution/commit-message-agent-environment'
 +import {
 +  CANCELED_GENERATION_RESULT,
@@ -48265,7 +49112,7 @@ index 00000000000..a7e1a3b545c
 +    'git:nestedGenerateCommitMessage',
 +    async (_event, args: NestedGenerateArgs): Promise<GenerateCommitMessageResult> => {
 +      if (args.connectionId) {
-+        return { success: false, error: SSH_HOST_NOT_SERVED_MESSAGE }
++        return { success: false, error: sshHostNotServedMessage(args.connectionId) }
 +      }
 +      const resolvedSettings = resolveCommitMessageSettings(
 +        store.getSettings(),
@@ -48334,7 +49181,7 @@ index 00000000000..a7e1a3b545c
 +}
 diff --git a/src/main/ipc/filesystem/source-control/filesystem-git-nested-repositories-handlers.ts b/src/main/ipc/filesystem/source-control/filesystem-git-nested-repositories-handlers.ts
 new file mode 100644
-index 00000000000..09675d6bfc8
+index 00000000000..fcdfdcb52e0
 --- /dev/null
 +++ b/src/main/ipc/filesystem/source-control/filesystem-git-nested-repositories-handlers.ts
 @@ -0,0 +1,250 @@
@@ -48367,8 +49214,8 @@ index 00000000000..09675d6bfc8
 +import { gitPush } from '../../../git/remotes/remote'
 +import { resolveNestedRepositoryPath } from '../../../git/source-control/nested-repository-path'
 +import { validateGitRelativeFilePathAsync } from '../../../filesystem/local-file-io/filesystem-path-containment'
-+import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
-+import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
++import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
++import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 +import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
 +import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
 +
@@ -48840,7 +49687,7 @@ index 00000000000..56d7a6d4b83
 +}
 diff --git a/src/main/orcs-tasks/host.ts b/src/main/orcs-tasks/host.ts
 new file mode 100644
-index 00000000000..641204e49ff
+index 00000000000..81b3ed9cac1
 --- /dev/null
 +++ b/src/main/orcs-tasks/host.ts
 @@ -0,0 +1,228 @@
@@ -48938,7 +49785,7 @@ index 00000000000..641204e49ff
 +    }
 +    let workspace = target.id
 +    if (create) {
-+      const result = await runtime.createManagedWorktree({
++      const result = await runtime.parts.workspaceCreation.createManagedWorktree({
 +        repoSelector: `id:${target.repoId}`,
 +        name: `todo-${job.id.slice(0, 8)}`,
 +        setupDecision: 'skip',
@@ -50523,7 +51370,7 @@ index 00000000000..e65376fe72d
 +  }
 +}
 diff --git a/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts b/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
-index e9e2bb2bb46..f75111ecfd0 100644
+index 1a92d793dca..ac8cd88d7b1 100644
 --- a/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
 +++ b/src/main/persistence/loading-store/profile-loading/loaded-cohort-migrations.ts
 @@ -319,8 +319,8 @@ export class LoadedCohortMigrationOperations {
@@ -50813,7 +51660,7 @@ index 2bc616ded3e..1dce7d7b744 100644
        if (isIgnored) {
          continue
 diff --git a/src/main/project-groups/nested-repo-scan-rules.ts b/src/main/project-groups/nested-repo-scan-rules.ts
-index e8fa949620d..c317ec155fb 100644
+index d3078358a67..d1558c44289 100644
 --- a/src/main/project-groups/nested-repo-scan-rules.ts
 +++ b/src/main/project-groups/nested-repo-scan-rules.ts
 @@ -43,6 +43,10 @@ export type NormalizedNestedRepoScanOptions = {
@@ -50885,7 +51732,7 @@ index e8fa949620d..c317ec155fb 100644
    return depth > 0 && name.startsWith('.')
  }
  
-@@ -122,7 +157,8 @@ function parseGitignoreRules(content: string, baseSegments: string[]): IgnoreRul
+@@ -146,7 +181,8 @@ function parseGitignoreRules(content: string, baseSegments: string[]): IgnoreRul
  export function isIgnoredNestedRepoDirectory(
    name: string,
    segments: string[],
@@ -50895,7 +51742,7 @@ index e8fa949620d..c317ec155fb 100644
  ): boolean {
    let ignored = false
    const matchSegments = rules.length > 0 ? segments.map(toWildmatchBytes) : segments
-@@ -142,7 +178,7 @@ export function isIgnoredNestedRepoDirectory(
+@@ -166,7 +202,7 @@ export function isIgnoredNestedRepoDirectory(
        ignored = !rule.negate
      }
    }
@@ -50905,7 +51752,7 @@ index e8fa949620d..c317ec155fb 100644
  
  export async function readNestedRepoGitignoreRules(args: {
 diff --git a/src/main/runtime/rpc/methods/history/ai-vault.ts b/src/main/runtime/rpc/methods/history/ai-vault.ts
-index de141555202..606fc3f6896 100644
+index 0109b910bd7..1c8670b9313 100644
 --- a/src/main/runtime/rpc/methods/history/ai-vault.ts
 +++ b/src/main/runtime/rpc/methods/history/ai-vault.ts
 @@ -1,4 +1,5 @@
@@ -50914,7 +51761,7 @@ index de141555202..606fc3f6896 100644
  import { writeAiVaultSessionHandoffSnapshot } from '../../../../ai-vault/session-handoff-snapshot'
  import { prepareAiVaultSessionHandoffPrompts } from '../../../../ai-vault/session-handoff-prompt'
  import {
-@@ -182,6 +183,7 @@ export const AI_VAULT_METHODS = [
+@@ -190,6 +191,7 @@ export const AI_VAULT_METHODS = [
          ...(params.sessionId ? { sessionId: params.sessionId } : {}),
          ...(params.fork ? { fork: true } : {}),
          ...(params.followSelectedAccount ? { followSelectedAccount: true } : {}),
@@ -50922,7 +51769,7 @@ index de141555202..606fc3f6896 100644
          filePath: params.filePath,
          codexHome: params.codexHome,
          // This host owns the transcripts; never echo a client-supplied runtime/SSH owner stamp.
-@@ -201,6 +203,10 @@ export const AI_VAULT_METHODS = [
+@@ -209,6 +211,10 @@ export const AI_VAULT_METHODS = [
        if (copied) {
          return copied
        }
@@ -50955,7 +51802,7 @@ index 5856a3e29bd..8bd6c27c09b 100644
        platform: process.platform,
        gpuFallbackActive: state.gpuFallbackActiveThisLaunch,
 diff --git a/src/main/startup/main-process-ipc-bootstrap.ts b/src/main/startup/main-process-ipc-bootstrap.ts
-index e455aa0868a..534ca83fbec 100644
+index 0b3b7a98000..9b940403820 100644
 --- a/src/main/startup/main-process-ipc-bootstrap.ts
 +++ b/src/main/startup/main-process-ipc-bootstrap.ts
 @@ -19,6 +19,15 @@ import { subscribeAgentSessionUploadRemoval } from '../native-chat/agent-session
@@ -51138,47 +51985,17 @@ index 87488ec462f..22146d912b6 100644
        return `Orca in ${dir}`
      }
    }
-diff --git a/src/main/updater/lifecycle/updater-menu-checks.ts b/src/main/updater/lifecycle/updater-menu-checks.ts
-index 95c43a48d0d..74a81af671d 100644
---- a/src/main/updater/lifecycle/updater-menu-checks.ts
-+++ b/src/main/updater/lifecycle/updater-menu-checks.ts
-@@ -1,7 +1,7 @@
- import { app } from 'electron'
- import { isMacInstallRequested } from '../mac-install/updater-mac-install'
- import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
--import type { ReleaseChannel } from '../../../shared/updater/release-channel'
-+import { ORCS_UPDATES_DISABLED, type ReleaseChannel } from '../../../shared/updater/release-channel'
- import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
- import { isTeamUpdatesDisabled, managesUpdates } from '../releases/updater-release-policy'
- import { resolveHostPinnedRemoteTarget } from '../releases/updater-pinned-remote-target'
-@@ -14,6 +14,13 @@ import type { UpdateCheckVariant } from './updater-types'
- 
- export abstract class UpdaterMenuChecks extends UpdaterScheduling {
-   protected checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
-+    if (ORCS_UPDATES_DISABLED) {
-+      this.sendStatus({
-+        state: 'error',
-+        message: 'Updates are disabled in this Orcs build.'
-+      })
-+      return
-+    }
-     if (
-       this.pendingQuitAndInstallTimer ||
-       this.quitAndInstallInProgress ||
-diff --git a/src/main/updater/lifecycle/updater-scheduling.ts b/src/main/updater/lifecycle/updater-scheduling.ts
-index 11360c415f9..a19f7fd8a27 100644
---- a/src/main/updater/lifecycle/updater-scheduling.ts
-+++ b/src/main/updater/lifecycle/updater-scheduling.ts
-@@ -10,6 +10,7 @@ import {
- } from './updater-state'
- import { UpdaterCheckFailure } from './updater-check-failure'
- import { getDelayedUpdateWakeDelayMs } from '../releases/updater-release-delay'
+diff --git a/src/main/updater/checks/update-check-schedule.ts b/src/main/updater/checks/update-check-schedule.ts
+index 2479d738f61..9c2d8f58042 100644
+--- a/src/main/updater/checks/update-check-schedule.ts
++++ b/src/main/updater/checks/update-check-schedule.ts
+@@ -1,3 +1,4 @@
 +import { ORCS_UPDATES_DISABLED } from '../../../shared/updater/release-channel'
- 
- export abstract class UpdaterScheduling extends UpdaterCheckFailure {
-   protected getAutomaticRetryInterval(): number {
-@@ -21,6 +22,9 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
-       this.clearAutomaticUpdateTimers()
+ import type { UpdaterSettings } from '../lifecycle/updater-settings'
+ import {
+   AUTO_UPDATE_CHECK_INTERVAL_MS,
+@@ -41,6 +42,9 @@ export class UpdateCheckSchedule {
+       this.clear()
        return
      }
 +    if (ORCS_UPDATES_DISABLED) {
@@ -51187,42 +52004,61 @@ index 11360c415f9..a19f7fd8a27 100644
      let effectiveDelayMs = delayMs
      // The retry constant identifies all retry-cadence callers, keeping backoff centralized.
      if (delayMs === AUTO_UPDATE_RETRY_INTERVAL_MS) {
-@@ -57,6 +61,9 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
-     if (!this.areBackgroundUpdateChecksEnabled()) {
+diff --git a/src/main/updater/checks/update-checks.ts b/src/main/updater/checks/update-checks.ts
+index cb39fad940f..42386ceeb82 100644
+--- a/src/main/updater/checks/update-checks.ts
++++ b/src/main/updater/checks/update-checks.ts
+@@ -1,5 +1,6 @@
+ import { app } from 'electron'
+ import { withUpdaterSpan } from '../../observability/instrumentation'
++import { ORCS_UPDATES_DISABLED } from '../../../shared/updater/release-channel'
+ import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
+ import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+ import type { InstallHandoff } from '../install/install-handoff'
+@@ -72,6 +73,9 @@ export class UpdateChecks {
+     if (!settings.areBackgroundChecksEnabled()) {
        return false
      }
 +    if (ORCS_UPDATES_DISABLED) {
 +      return false
 +    }
+     if (handoff.isAdmitted) {
+       return false
+     }
+@@ -156,6 +160,13 @@ export class UpdateChecks {
+       handoff,
+       macStaging
+     } = this.updater
++    if (ORCS_UPDATES_DISABLED) {
++      status.send({
++        state: 'error',
++        message: 'Updates are disabled in this Orcs build.'
++      })
++      return
++    }
      if (
-       this.pendingQuitAndInstallTimer ||
-       this.quitAndInstallInProgress ||
+       handoff.isAdmitted ||
+       macStaging.version !== null ||
 diff --git a/src/main/updater/lifecycle/updater-setup.ts b/src/main/updater/lifecycle/updater-setup.ts
-index 64a429adebe..45c266a89e2 100644
+index 0ce34068e1f..ee7db82dee4 100644
 --- a/src/main/updater/lifecycle/updater-setup.ts
 +++ b/src/main/updater/lifecycle/updater-setup.ts
-@@ -41,7 +41,7 @@ import type {
+@@ -42,6 +42,7 @@ import type {
    UpdateInstallMode,
    UpdateInstallTrigger
  } from './updater-state'
--import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
-+import { getLatestReleaseFeedOptions } from '../updater-generic-feed-options'
++import { LATEST_RELEASE_FEED_URL } from '../updater-generic-feed-options'
+ import { resolveWindowsUpdateInstallDirectory } from './windows-update-install-directory'
  
- export type UpdaterSetupOptions = UpdateNudgeStore & {
-   getMainWindow?: () => BrowserWindow | null
-@@ -227,11 +227,9 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
-       Object.assign(autoUpdater, { installDirectory })
-     }
+ export type UpdaterSetupOptions = UpdateNudgeStore &
+@@ -253,7 +254,7 @@ export class UpdaterSetup {
  
--    // Security: never re-add a verifyUpdateCodeSignature override — a no-op disables electron-updater's built-in Authenticode check and accepts any installer.
-+    // Security: never re-add a verifyUpdateCodeSignature override — it disables electron-updater's Authenticode check.
-     if (this.activeUpdateSource === 'release') {
--      autoUpdater.setFeedURL(
--        getGenericUpdateFeedOptions('https://github.com/stablyai/orca/releases/latest/download')
--      )
-+      autoUpdater.setFeedURL(getLatestReleaseFeedOptions())
+     // Security: never re-add a verifyUpdateCodeSignature override — a no-op disables electron-updater's built-in Authenticode check and accepts any installer.
+     if (feed.source === 'release') {
+-      feed.pointAt('https://github.com/stablyai/orca/releases/latest/download')
++      feed.pointAt(LATEST_RELEASE_FEED_URL)
      }
-     if (this.autoUpdaterInitialized) {
+     if (this.isInitialized) {
        return
 diff --git a/src/main/updater/lifecycle/windows-update-install-directory.ts b/src/main/updater/lifecycle/windows-update-install-directory.ts
 index 7e804ff83f9..c0411e11c4e 100644
@@ -51538,7 +52374,7 @@ index 970a81a6200..8aa702db3ff 100644
      ? getReleaseAssetUrl(tag, assetName.split('/').findLast(Boolean) ?? assetName)
      : assetName
 diff --git a/src/main/updater/updater-generic-feed-options.ts b/src/main/updater/updater-generic-feed-options.ts
-index 1bbd080940c..5f144edb153 100644
+index 1bbd080940c..3ea90e46a7d 100644
 --- a/src/main/updater/updater-generic-feed-options.ts
 +++ b/src/main/updater/updater-generic-feed-options.ts
 @@ -1,6 +1,7 @@
@@ -51559,15 +52395,6 @@ index 1bbd080940c..5f144edb153 100644
  export type GenericUpdateFeedConfigOptions = {
    /** Dev channels (hourly/adhoc) live in dedicated unsigned repos that publish `latest.yml`. */
    releaseChannel?: ReleaseChannel
-@@ -50,3 +54,8 @@ export function getGenericUpdateFeedOptions(
-     ...(channel ? { channel } : {})
-   }
- }
-+
-+/** Feed for the newest published release: `latest.yml` and the installer both hang off it. */
-+export function getLatestReleaseFeedOptions(): GenericUpdateFeedOptions {
-+  return getGenericUpdateFeedOptions(LATEST_RELEASE_FEED_URL)
-+}
 diff --git a/src/main/updater/windows-bridge-onehop/finishing-window.ts b/src/main/updater/windows-bridge-onehop/finishing-window.ts
 index 753789dbf02..792533397b6 100644
 --- a/src/main/updater/windows-bridge-onehop/finishing-window.ts
@@ -51584,10 +52411,10 @@ index 753789dbf02..792533397b6 100644
  const WINDOW_WIDTH = 383
  const WINDOW_HEIGHT = 154
 diff --git a/src/main/window/createMainWindow.ts b/src/main/window/createMainWindow.ts
-index 8bd8813ae3d..1afb6b05272 100644
+index be5c8429561..70da475e1cc 100644
 --- a/src/main/window/createMainWindow.ts
 +++ b/src/main/window/createMainWindow.ts
-@@ -48,6 +48,7 @@ import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/a
+@@ -49,6 +49,7 @@ import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/a
  import { installNativeUnloadCoordinator } from './renderer-relays/native-unload-coordinator'
  import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './electron-emitter-listener-budget'
  import { setUnreadDockBadgeCount } from '../dock/unread-badge'
@@ -51595,7 +52422,7 @@ index 8bd8813ae3d..1afb6b05272 100644
  
  export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowLoadObserver): void {
    installRendererHangStackPolicy(
-@@ -135,7 +136,7 @@ export function createMainWindow(
+@@ -136,7 +137,7 @@ export function createMainWindow(
      ...(savedBounds ? { x: savedBounds.x, y: savedBounds.y } : {}),
      minWidth: MIN_WIDTH,
      minHeight: MIN_HEIGHT,
@@ -51604,7 +52431,7 @@ index 8bd8813ae3d..1afb6b05272 100644
      show: initiallyShown,
      // Save menu-bar space on Windows/Linux; Alt reveals it and macOS uses the system menu.
      autoHideMenuBar: true,
-@@ -165,6 +166,10 @@ export function createMainWindow(
+@@ -166,6 +167,10 @@ export function createMainWindow(
    if (hasNativeTitleBarOverlay) {
      installTitleBarOverlaySync(mainWindow)
    }
@@ -51667,7 +52494,7 @@ index d8b814d7201..86577053786 100644
        kind: params.kind,
        windowKey: params.windowKey,
 diff --git a/src/main/window/window-title-status.ts b/src/main/window/window-title-status.ts
-index 09938cd4e66..32e42a3fe0a 100644
+index 58875e81f9b..b1b4b90fb58 100644
 --- a/src/main/window/window-title-status.ts
 +++ b/src/main/window/window-title-status.ts
 @@ -11,6 +11,7 @@ import { mainProcessState } from '../startup/main-process-state'
@@ -51678,7 +52505,7 @@ index 09938cd4e66..32e42a3fe0a 100644
  import {
    WindowTitleStatusCoordinator,
    classifyAgentPayloadTitleStatus,
-@@ -62,7 +63,7 @@ export const clearWindowTitleAgentStatus = (paneKey: string): void =>
+@@ -52,7 +53,7 @@ export const clearWindowTitleAgentStatus = (paneKey: string): void =>
  
  const formatFullWindowBaseTitle = (windowKey: string, ownedTitle: string): string =>
    windowKey === MAIN_WINDOW_KEY || !ownedTitle || ownedTitle === windowKey
@@ -51687,7 +52514,7 @@ index 09938cd4e66..32e42a3fe0a 100644
      : translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: ownedTitle })
  
  export type WindowTitleSource = {
-@@ -89,7 +90,9 @@ export function installWindowTitleCoordinator(source: WindowTitleSource): {
+@@ -79,7 +80,9 @@ export function installWindowTitleCoordinator(source: WindowTitleSource): {
      getBaseTitle: (windowKey) =>
        formatFullWindowBaseTitle(windowKey, source.describeWindowTitle(windowKey)),
      getAllBaseTitles: () => {
@@ -51699,7 +52526,7 @@ index 09938cd4e66..32e42a3fe0a 100644
          titles.set(windowKey, formatFullWindowBaseTitle(windowKey, ownedTitle))
        }
 diff --git a/src/preload/api-types.ts b/src/preload/api-types.ts
-index c0956d19d2f..b78fc314958 100644
+index 8476799691d..63ac5c9d593 100644
 --- a/src/preload/api-types.ts
 +++ b/src/preload/api-types.ts
 @@ -1,3 +1,4 @@
@@ -51835,10 +52662,10 @@ index 84af240c9ce..78bbf8725a3 100644
 +  }) => Promise<void>
  }
 diff --git a/src/preload/index.ts b/src/preload/index.ts
-index 8f2f1876c4d..886b3d2ce5a 100644
+index 9fc3e43b75d..64cf2750620 100644
 --- a/src/preload/index.ts
 +++ b/src/preload/index.ts
-@@ -126,6 +126,7 @@ const telemetryCountOpenApi: NonNullable<PreloadApi['telemetryCountOpen']> = (co
+@@ -124,6 +124,7 @@ const telemetryCountOpenApi: NonNullable<PreloadApi['telemetryCountOpen']> = (co
  
  const api = {
    app: appApi,
@@ -51870,13 +52697,15 @@ index ea32368d9c4..98780490b8b 100644
      translate(
        'updates.failure.daemonProtocolDowngrade',
 diff --git a/src/renderer/src/components/browser-pane/workspace-doc/doc-preview-document-actions.ts b/src/renderer/src/components/browser-pane/workspace-doc/doc-preview-document-actions.ts
-index 37dbe3a065c..5828a6fdac7 100644
+index 027b41ce4ca..5828a6fdac7 100644
 --- a/src/renderer/src/components/browser-pane/workspace-doc/doc-preview-document-actions.ts
 +++ b/src/renderer/src/components/browser-pane/workspace-doc/doc-preview-document-actions.ts
-@@ -1,16 +1,7 @@
+@@ -1,25 +1,7 @@
 -import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 -import { toast } from 'sonner'
 -import { translate } from '@/i18n/i18n'
+-import { basename } from '@/lib/path'
+-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 -import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 -import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 -import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
@@ -51885,6 +52714,13 @@ index 37dbe3a065c..5828a6fdac7 100644
 -  buildWorkspaceFileContextForFile,
 -  canClientOsOpenWorkspaceFile
 -} from '@/runtime/files/workspace-file-host-routing'
+-import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
+-import {
+-  acquireTerminalArtifactGrant,
+-  pinTerminalArtifactGrantTarget,
+-  type TerminalArtifactGrantTarget
+-} from '@/runtime/files/grants/runtime-terminal-artifact-grant'
+-import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
  import { useAppStore } from '@/store'
 -import { downloadAndOpenRemoteTerminalFile } from '@/components/terminal-pane/links/files/terminal-remote-file-download-open'
 +
@@ -51892,7 +52728,7 @@ index 37dbe3a065c..5828a6fdac7 100644
  
  export type DocPreviewDocument = {
    filePath: string
-@@ -34,48 +25,3 @@ export function openDocPreviewSource(document: DocPreviewDocument): void {
+@@ -43,94 +25,3 @@ export function openDocPreviewSource(document: DocPreviewDocument): void {
      mode: 'edit'
    })
  }
@@ -51939,10 +52775,56 @@ index 37dbe3a065c..5828a6fdac7 100644
 -    )
 -    return
 -  }
+-  // Outside-workspace runtime files (e.g. bot attachments) require a host-issued artifact grant before download.
+-  if (
+-    fileContext.target.kind === 'environment' &&
+-    fileContext.worktreeId &&
+-    !isRemoteRuntimeFileOperation(fileContext, document.filePath)
+-  ) {
+-    // The grant request asks the host, and a stopped WSL distro must not be asked: asking could boot it.
+-    if (refuseStoppedWslHostFile(fileContext, document.filePath, true)) {
+-      return
+-    }
+-    // Pin before the first await so a same-id re-pair cannot open another host's file.
+-    const grantTarget: TerminalArtifactGrantTarget = pinTerminalArtifactGrantTarget({
+-      target: fileContext.target,
+-      worktreeId: fileContext.worktreeId,
+-      absolutePath: document.filePath
+-    })
+-    const pinnedContext = {
+-      ...fileContext,
+-      expectedEnvironmentPairingRevision: grantTarget.expectedEnvironmentPairingRevision
+-    }
+-    const fallbackMessage = translate(
+-      'auto.components.terminal.pane.TerminalLinkActionPopover.downloadOpenFailed',
+-      "Failed to download '{{value0}}'.",
+-      { value0: basename(document.filePath) || document.relativePath }
+-    )
+-    void (async () => {
+-      try {
+-        const granted = await acquireTerminalArtifactGrant(grantTarget)
+-        if (!granted) {
+-          toast.error(fallbackMessage)
+-          return
+-        }
+-        const handled = await downloadAndOpenRemoteTerminalFile(
+-          pinnedContext,
+-          granted.absolutePath,
+-          { grant: { terminalArtifactGrantId: granted.grantId } }
+-        )
+-        if (!handled) {
+-          toast.error(fallbackMessage)
+-        }
+-      } catch (error) {
+-        toast.error(extractIpcErrorMessage(error, fallbackMessage))
+-      }
+-    })()
+-    return
+-  }
 -  void downloadAndOpenRemoteTerminalFile(fileContext, document.filePath)
 -}
 diff --git a/src/renderer/src/components/editor/loading/useEditorPanelDiffContentLoader.ts b/src/renderer/src/components/editor/loading/useEditorPanelDiffContentLoader.ts
-index 08d2a740844..87eeef3a7e1 100644
+index d828203f336..09d3a6529e9 100644
 --- a/src/renderer/src/components/editor/loading/useEditorPanelDiffContentLoader.ts
 +++ b/src/renderer/src/components/editor/loading/useEditorPanelDiffContentLoader.ts
 @@ -95,10 +95,14 @@ export function useEditorPanelDiffContentLoader({
@@ -52082,7 +52964,7 @@ index 00000000000..54b265faf77
 +  )
 +}
 diff --git a/src/renderer/src/components/native-chat/pane/actions/use-native-chat-context-menu.tsx b/src/renderer/src/components/native-chat/pane/actions/use-native-chat-context-menu.tsx
-index b72085fa918..e744cff6997 100644
+index 42e42d13b69..9cc4751465f 100644
 --- a/src/renderer/src/components/native-chat/pane/actions/use-native-chat-context-menu.tsx
 +++ b/src/renderer/src/components/native-chat/pane/actions/use-native-chat-context-menu.tsx
 @@ -57,6 +57,8 @@ import type { NativeChatRewindSurface } from '../../messages/actions/use-native-
@@ -52125,7 +53007,7 @@ index b72085fa918..e744cff6997 100644
                  <AgentSessionContinuationMenuItem
                    onSelect={actions.onContinueAgentSessionInNewSession}
 diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork.ts b/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork.ts
-index 8df748fd8a0..812adb94d5d 100644
+index d459d455fd0..422747f001a 100644
 --- a/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork.ts
 +++ b/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork.ts
 @@ -16,6 +16,8 @@ import {
@@ -52137,7 +53019,7 @@ index 8df748fd8a0..812adb94d5d 100644
  import { compactIpcErrorMessage } from '@/runtime/errors/ipc-error'
  import {
    onRuntimeEnvironmentsRetired,
-@@ -26,26 +28,31 @@ import { useAppStore } from '@/store/index'
+@@ -26,27 +28,34 @@ import { useAppStore } from '@/store/index'
  import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
  import {
    getAgentForkArgv,
@@ -52147,7 +53029,7 @@ index 8df748fd8a0..812adb94d5d 100644
  import { isResumableTuiAgent } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
  import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
  import { getAiVaultAgentProviderSession } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
-+import { resolveAiVaultTargetWorkspacePath } from './ai-vault-session-launch-target'
++import { resolveAiVaultTargetWorkspacePath } from '@/lib/agent-session/resume/history/ai-vault-session-launch-target'
  
 -/** Offer a CLI copy only for native-owned sessions with a chat copy route or buildable CLI command (Pi needs a file). */
 +/** A CLI row forks only through the CLI's own fork argv; a chat additionally forks through its adapter's copy. */
@@ -52157,26 +53039,29 @@ index 8df748fd8a0..812adb94d5d 100644
  ): string | null {
 -  if (!session.structuredSession || resume.disabled || !resume.worktreeId) {
 +  if (resume.disabled || !resume.worktreeId) {
-     return null
-   }
-   const providerSession = getAiVaultAgentProviderSession(session)
--  return providerSession &&
--    isResumableTuiAgent(session.agent) &&
--    (agentForksThroughChat(session.agent) || getAgentForkArgv(session.agent, providerSession))
--    ? resume.worktreeId
--    : null
-+  if (!providerSession || !isResumableTuiAgent(session.agent)) {
 +    return null
 +  }
-+  const forks =
-+    Boolean(getAgentForkArgv(session.agent, providerSession)) ||
-+    Boolean(session.structuredSession && agentForksThroughChat(session.agent)) ||
++  const providerSession = getAiVaultAgentProviderSession(session)
++  if (!providerSession || !isResumableTuiAgent(session.agent)) {
+     return null
+   }
+   // A copy made through the chat is of what it runs now, never of a conversation it has left.
+   const copiesThroughChat =
+-    agentForksThroughChat(session.agent) && session.structuredSession.agent === undefined
+-  const providerSession = getAiVaultAgentProviderSession(session)
+-  return providerSession &&
+-    isResumableTuiAgent(session.agent) &&
+-    (copiesThroughChat || getAgentForkArgv(session.agent, providerSession))
++    session.structuredSession !== undefined &&
++    agentForksThroughChat(session.agent) &&
++    session.structuredSession.agent === undefined
++  return copiesThroughChat ||
++    getAgentForkArgv(session.agent, providerSession) ||
 +    agentForksCliConversationThroughHost(session.agent)
-+  return forks ? resume.worktreeId : null
+     ? resume.worktreeId
+     : null
  }
- 
- /** Older host guards reject forks as second writers; ask for an update on that refusal. */
-@@ -59,8 +66,9 @@ export async function launchAiVaultCliFork(args: {
+@@ -62,8 +71,9 @@ export async function launchAiVaultCliFork(args: {
    session: AiVaultSession
    worktreeId: string
    confirm: ConfirmationDialogContextValue | null
@@ -52187,7 +53072,7 @@ index 8df748fd8a0..812adb94d5d 100644
    const owner = captureAiVaultCliForkOwner(session.executionHostId)
    const initialState = useAppStore.getState()
    assertAiVaultCopiedSessionLaunchAllowed({ state: initialState, worktreeId, session })
-@@ -111,7 +119,13 @@ export async function launchAiVaultCliFork(args: {
+@@ -114,7 +124,13 @@ export async function launchAiVaultCliFork(args: {
          throw conversationHostUnavailableError()
        }
      }
@@ -52202,7 +53087,7 @@ index 8df748fd8a0..812adb94d5d 100644
      const target = await dropDeletedRemoteResumeCwd(prepared.session)
      const startup = buildAiVaultCliForkStartupForWorktree({
        state: useAppStore.getState(),
-@@ -130,7 +144,12 @@ export async function launchAiVaultCliFork(args: {
+@@ -133,7 +149,12 @@ export async function launchAiVaultCliFork(args: {
        )
      }
      await launchAiVaultSessionAndReveal(
@@ -52217,13 +53102,13 @@ index 8df748fd8a0..812adb94d5d 100644
      )
    } finally {
 diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-actions.ts b/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-actions.ts
-index 9561b2906c7..97842092b19 100644
+index 2f6112a4541..b3f69cd9743 100644
 --- a/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-actions.ts
 +++ b/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-actions.ts
 @@ -30,6 +30,8 @@ import { createNonSecureContextUuid } from '../../../../../../shared/identifiers
  import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
- import { resumeAiVaultSessionInNewChat } from './ai-vault-session-resume-in-chat-launch'
- import { resolveAiVaultTargetWorkspacePath } from './ai-vault-session-launch-target'
+ import { resumeAiVaultSessionInNewChat } from '@/lib/agent-session/resume/history/ai-vault-session-resume-in-chat-launch'
+ import { resolveAiVaultTargetWorkspacePath } from '@/lib/agent-session/resume/history/ai-vault-session-launch-target'
 +import { aiVaultForkSplitLaunchArgs } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
 +import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
  import type {
@@ -52356,13 +53241,13 @@ index 00000000000..5754237f1d2
 +  )
 +}
 diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionActionMenuItems.tsx b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionActionMenuItems.tsx
-index 68527ecc5a4..7961295ec2c 100644
+index 777df557d03..4816326d637 100644
 --- a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionActionMenuItems.tsx
 +++ b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionActionMenuItems.tsx
 @@ -14,6 +14,7 @@ import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
  import { useTranslate } from '@/i18n/use-translate'
  import { AiVaultSessionSurfaceSwitchMenuItems } from './AiVaultSessionSurfaceSwitchMenuItems'
- import { isAiVaultFolderWorkspaceId } from './ai-vault-session-worktree-affordances'
+ import { isAiVaultFolderWorkspaceId } from '@/lib/agent-session/resume/history/ai-vault-session-worktree-affordances'
 +import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
  
  export function SessionActionMenuItems({
@@ -52379,7 +53264,7 @@ index 68527ecc5a4..7961295ec2c 100644
    showJumpToWorktree: boolean
    jumpWorkspaceId?: string | null
 diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionDetails.tsx b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionDetails.tsx
-index 62f6e34233a..f2a7a89842e 100644
+index 420ad8a3097..1dfbdfd42b1 100644
 --- a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionDetails.tsx
 +++ b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionDetails.tsx
 @@ -1,15 +1,7 @@
@@ -52467,7 +53352,7 @@ index 62f6e34233a..f2a7a89842e 100644
              <Button
                type="button"
 diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionRow.tsx b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionRow.tsx
-index 11e4b91d5a7..699c3b8f420 100644
+index ae0656a91cc..0d78e70e50a 100644
 --- a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionRow.tsx
 +++ b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionRow.tsx
 @@ -39,6 +39,7 @@ import { AiVaultSearchEvidence } from '../search/AiVaultSearchEvidence'
@@ -52638,7 +53523,7 @@ index c2c3ae58778..a774d2d8036 100644
      </>
    )
 diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionVirtualList.tsx b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionVirtualList.tsx
-index 49c7f1982e8..5a8540b2264 100644
+index 1b608e43ebd..708ddcb84e4 100644
 --- a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionVirtualList.tsx
 +++ b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionVirtualList.tsx
 @@ -127,7 +127,7 @@ export function AiVaultSessionVirtualList({
@@ -52651,7 +53536,7 @@ index 49c7f1982e8..5a8540b2264 100644
    onCopyId: (session: AiVaultSession) => void
    onCopyPath: (session: AiVaultSession) => void
 diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultVirtualRow.tsx b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultVirtualRow.tsx
-index cc795e308a6..4e9f4c8f6e6 100644
+index 03232232fac..ded98af7c4f 100644
 --- a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultVirtualRow.tsx
 +++ b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultVirtualRow.tsx
 @@ -36,6 +36,7 @@ import {
@@ -52686,12 +53571,12 @@ index cc795e308a6..4e9f4c8f6e6 100644
            }
            onResumeInWorktree={() => {
 diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-list/SessionRowTrailingActions.tsx b/src/renderer/src/components/right-sidebar/ai-vault/session-list/SessionRowTrailingActions.tsx
-index 959c851dbb6..4042974fa5b 100644
+index 7f024fa73b6..4b870dbcf90 100644
 --- a/src/renderer/src/components/right-sidebar/ai-vault/session-list/SessionRowTrailingActions.tsx
 +++ b/src/renderer/src/components/right-sidebar/ai-vault/session-list/SessionRowTrailingActions.tsx
 @@ -23,6 +23,7 @@ import { useTranslate } from '@/i18n/use-translate'
  import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
- import { aiVaultWorktreeJumpTooltip } from './ai-vault-session-worktree-affordances'
+ import { aiVaultWorktreeJumpTooltip } from '@/lib/agent-session/resume/history/ai-vault-session-worktree-affordances'
  import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 +import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
  
@@ -52707,7 +53592,7 @@ index 959c851dbb6..4042974fa5b 100644
    onCopyId: () => void
    onCopyPath?: () => void
 diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-list/ai-vault-session-row-display.tsx b/src/renderer/src/components/right-sidebar/ai-vault/session-list/ai-vault-session-row-display.tsx
-index 7f1ca509b7c..87601e8484e 100644
+index 0f0a146c032..df19ae8a171 100644
 --- a/src/renderer/src/components/right-sidebar/ai-vault/session-list/ai-vault-session-row-display.tsx
 +++ b/src/renderer/src/components/right-sidebar/ai-vault/session-list/ai-vault-session-row-display.tsx
 @@ -23,6 +23,7 @@ import { SessionTime } from './ai-vault-session-time'
@@ -52739,7 +53624,7 @@ index 7f1ca509b7c..87601e8484e 100644
            <WorktreeHostContextBadge
              label={sourceHostLabel}
 diff --git a/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-action-visibility.ts b/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-action-visibility.ts
-index 69704dbb221..0c6696615a2 100644
+index 3ba5148740d..419cd3e2356 100644
 --- a/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-action-visibility.ts
 +++ b/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-action-visibility.ts
 @@ -17,17 +17,22 @@ export function shouldShowViewFileAction(node: TreeNode): boolean {
@@ -52772,7 +53657,7 @@ index 69704dbb221..0c6696615a2 100644
  export function shouldShowCopyFileAction(
 diff --git a/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.fixture.tsx b/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.fixture.tsx
 new file mode 100644
-index 00000000000..6e72e94fb71
+index 00000000000..cb2a6e450fa
 --- /dev/null
 +++ b/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.fixture.tsx
 @@ -0,0 +1,80 @@
@@ -52780,7 +53665,7 @@ index 00000000000..6e72e94fb71
 +import { defineFixture } from '../../../../component-fixtures/component-fixture'
 +import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 +import { FileExplorerRowContextMenu } from './file-explorer-row-context-menu'
-+import type { TreeNode } from '../tree/file-explorer-types'
++import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 +
 +const WORKTREE_ID = 'repo-1::/repo'
 +
@@ -52857,10 +53742,10 @@ index 00000000000..6e72e94fb71
 +export const fileActions = menuFixture(FILE_NODE)
 +export const folderActions = menuFixture(FOLDER_NODE)
 diff --git a/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.tsx b/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.tsx
-index 31f7fd236e9..d7c447f5889 100644
+index 59f5d1e5efc..e4b8cf55cbe 100644
 --- a/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.tsx
 +++ b/src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.tsx
-@@ -2,6 +2,7 @@ import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
+@@ -2,6 +2,7 @@ import { fileExplorerOwnerReadOnly } from '@/lib/files/explorer/file-explorer-ty
  import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
  import React, { useCallback } from 'react'
  import {
@@ -53678,10 +54563,10 @@ index 00000000000..58a3c43debc
 +}
 diff --git a/src/renderer/src/components/right-sidebar/source-control/nested-repositories/NestedRepositoryEntryRow.tsx b/src/renderer/src/components/right-sidebar/source-control/nested-repositories/NestedRepositoryEntryRow.tsx
 new file mode 100644
-index 00000000000..e95f6638f76
+index 00000000000..aebd66c10ba
 --- /dev/null
 +++ b/src/renderer/src/components/right-sidebar/source-control/nested-repositories/NestedRepositoryEntryRow.tsx
-@@ -0,0 +1,233 @@
+@@ -0,0 +1,232 @@
 +import { useCallback } from 'react'
 +import { ChevronDown, Minus, Plus, Trash, Undo2 } from 'lucide-react'
 +import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
@@ -53780,7 +54665,6 @@ index 00000000000..e95f6638f76
 +      absolutePath={absolutePath}
 +      relativePath={relativePath}
 +      hasWorkingTreeFile={entry.status !== 'deleted'}
-+      connectionId={null}
 +      onView={() => onOpen(repository, entry)}
 +      conflictResolutions={conflictResolutions}
 +      onResolveConflict={(resolution) => onResolveConflict(repository, entry, resolution)}
@@ -55353,7 +56237,7 @@ index 00000000000..a69f6a22083
 +}
 diff --git a/src/renderer/src/components/right-sidebar/source-control/nested-repositories/use-nested-repository-discard.ts b/src/renderer/src/components/right-sidebar/source-control/nested-repositories/use-nested-repository-discard.ts
 new file mode 100644
-index 00000000000..097e23b7385
+index 00000000000..560558dd3b5
 --- /dev/null
 +++ b/src/renderer/src/components/right-sidebar/source-control/nested-repositories/use-nested-repository-discard.ts
 @@ -0,0 +1,167 @@
@@ -55370,7 +56254,7 @@ index 00000000000..097e23b7385
 +  notifyEditorExternalFileChange,
 +  requestEditorSaveQuiesce,
 +  type EditorPathMutationTarget
-+} from '../../../editor/autosave/editor-autosave'
++} from '@/lib/editor/autosave/editor-autosave'
 +import type { NestedRepository } from './nested-repository-scan'
 +
 +export type PendingNestedDiscard =
@@ -56183,7 +57067,7 @@ index 80c54ad2325..2918e4615af 100644
    )
  }
 diff --git a/src/renderer/src/components/tab-bar/session-actions/NativeChatCliForkMenuItems.tsx b/src/renderer/src/components/tab-bar/session-actions/NativeChatCliForkMenuItems.tsx
-index d02299fda4e..7bd0f16a09c 100644
+index 60790f05936..94d37329e2a 100644
 --- a/src/renderer/src/components/tab-bar/session-actions/NativeChatCliForkMenuItems.tsx
 +++ b/src/renderer/src/components/tab-bar/session-actions/NativeChatCliForkMenuItems.tsx
 @@ -45,9 +45,9 @@ export function NativeChatCliForkMenuItems({
@@ -56199,7 +57083,7 @@ index d02299fda4e..7bd0f16a09c 100644
        />
      </>
 diff --git a/src/renderer/src/components/tab-bar/session-actions/native-chat-cli-fork-run.ts b/src/renderer/src/components/tab-bar/session-actions/native-chat-cli-fork-run.ts
-index 87bcc5b8bbf..44e03db4950 100644
+index 7381304207b..dc17dee54cb 100644
 --- a/src/renderer/src/components/tab-bar/session-actions/native-chat-cli-fork-run.ts
 +++ b/src/renderer/src/components/tab-bar/session-actions/native-chat-cli-fork-run.ts
 @@ -37,6 +37,8 @@ import type { AppState } from '@/store/types'
@@ -56415,7 +57299,7 @@ index df6695c5754..538cb3608df 100644
 +  interact: menuFixtureInteract
 +})
 diff --git a/src/renderer/src/components/terminal-pane/chat/TerminalPaneNativeChatPortal.tsx b/src/renderer/src/components/terminal-pane/chat/TerminalPaneNativeChatPortal.tsx
-index adc15447794..4f3b3c2bece 100644
+index e9dcc4b6a57..aa03b624183 100644
 --- a/src/renderer/src/components/terminal-pane/chat/TerminalPaneNativeChatPortal.tsx
 +++ b/src/renderer/src/components/terminal-pane/chat/TerminalPaneNativeChatPortal.tsx
 @@ -3,8 +3,14 @@ import { createPortal } from 'react-dom'
@@ -56427,22 +57311,22 @@ index adc15447794..4f3b3c2bece 100644
 +  forkPaneSessionInCli
 +} from '../session-fork/terminal-pane-cli-session-fork'
 +import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
- import type { TerminalPaneController } from '../controller/use-terminal-pane-controller'
+ import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
  import { useAppStore } from '@/store/index'
 +import { useAppStoreFields } from '@/store/use-app-store-keys'
  import { resolvePaneAgentSessionId } from '../../../lib/agent-session/identity/pane-agent-session-id'
  import { NativeChatPaneCover } from './NativeChatPaneCover'
  
-@@ -31,13 +37,20 @@ export function TerminalPaneNativeChatPortal({
-     readNativeChatTerminalDraft,
-     resolveAgentForLeaf,
-     switchNativeChatToTerminal,
--    tabId
-+    tabId,
-+    worktreeId
-   } = controller
-   const chatPaneSessionId = useAppStore((state) =>
-     effectiveChatViewMode && chatPane
+@@ -21,7 +27,7 @@ export function TerminalPaneNativeChatPortal({
+   TerminalPaneGroups,
+   'tabSurface' | 'expansion' | 'chat' | 'paneMenu' | 'activeView' | 'chatView'
+ >): React.JSX.Element | null {
+-  const { isActive, isRendererVisible, tabId } = tabSurface
++  const { isActive, isRendererVisible, tabId, worktreeId } = tabSurface
+   const { expandedPaneId } = expansion
+   const { effectiveChatViewMode, readNativeChatTerminalDraft, switchNativeChatToTerminal } = chat
+   const { contextMenu } = paneMenu
+@@ -40,6 +46,12 @@ export function TerminalPaneNativeChatPortal({
        ? resolvePaneAgentSessionId(state, makePaneKey(tabId, chatPane.leafId))
        : null
    )
@@ -56455,7 +57339,7 @@ index adc15447794..4f3b3c2bece 100644
    if (!effectiveChatViewMode || !chatPane?.container) {
      return null
    }
-@@ -55,6 +68,12 @@ export function TerminalPaneNativeChatPortal({
+@@ -57,6 +69,12 @@ export function TerminalPaneNativeChatPortal({
      ),
      onContinueAgentSessionInNewSession: () =>
        contextMenu.runForPane(chatPane.id, contextMenu.onContinueAgentSessionInNewSession),
@@ -56469,7 +57353,7 @@ index adc15447794..4f3b3c2bece 100644
        void contextMenu.runForPane(chatPane.id, contextMenu.onCopyAgentSessionContext),
      onCopyTerminalId: () => void contextMenu.runForPane(chatPane.id, contextMenu.onCopyTerminalId),
 diff --git a/src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts b/src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts
-index 56a1523d5f2..ab8d0738dce 100644
+index 4d6ff13b6c7..f65902a46b3 100644
 --- a/src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts
 +++ b/src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts
 @@ -22,6 +22,7 @@ import {
@@ -56479,8 +57363,8 @@ index 56a1523d5f2..ab8d0738dce 100644
 +import { canForkPaneSessionInCli } from '../session-fork/terminal-pane-cli-session-fork'
  
  export function useTerminalPaneChatProjection({
-   applyNativeChatLeafRoute,
-@@ -155,7 +156,8 @@ export function useTerminalPaneChatProjection({
+   tabSurface,
+@@ -139,7 +140,8 @@ export function useTerminalPaneChatProjection({
      menuAgentSessionId,
      menuAgentIdAvailable,
      activePaneCanResumeInChat,
@@ -56490,7 +57374,7 @@ index 56a1523d5f2..ab8d0738dce 100644
    } = useAppStoreWithHostStatuses(
      (state, statuses) => ({
        menuAgentSessionId:
-@@ -168,6 +170,10 @@ export function useTerminalPaneChatProjection({
+@@ -152,6 +154,10 @@ export function useTerminalPaneChatProjection({
          canPaneOfferAgentId(state, makePaneKey(tabId, contextMenuLeafId), () =>
            canOwnerResolveSleepingAgentId(state, statuses, worktreeId)
          ),
@@ -56501,7 +57385,7 @@ index 56a1523d5f2..ab8d0738dce 100644
        // Cheap stand-in for the tab menu's gate, on this pane's own conversation; the click looks it up.
        activePaneCanResumeInChat:
          !activePaneIsChatLeaf &&
-@@ -223,6 +229,7 @@ export function useTerminalPaneChatProjection({
+@@ -207,6 +213,7 @@ export function useTerminalPaneChatProjection({
      resolveAgentForLeaf,
      activePaneCanContinueInNewSession,
      contextMenuCanContinueInNewSession,
@@ -56548,10 +57432,10 @@ index 36b8083048c..f4c5a4220aa 100644
          <GitFork />
          {t('auto.components.terminal.pane.TerminalContextMenu.8a7ddb8b8a', 'Fork Agent')}
 diff --git a/src/renderer/src/components/terminal-pane/controller/TerminalPaneSurface.tsx b/src/renderer/src/components/terminal-pane/controller/TerminalPaneSurface.tsx
-index d08056305f5..e85f15ad5d6 100644
+index f24d48791c2..a7cd1b9ab53 100644
 --- a/src/renderer/src/components/terminal-pane/controller/TerminalPaneSurface.tsx
 +++ b/src/renderer/src/components/terminal-pane/controller/TerminalPaneSurface.tsx
-@@ -31,6 +31,8 @@ import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-
+@@ -32,6 +32,8 @@ import { terminalPaneRecoveryController } from './terminal-pane-recovery-control
  import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
  import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
  import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
@@ -56560,15 +57444,15 @@ index d08056305f5..e85f15ad5d6 100644
  import { useTranslate } from '@/i18n/use-translate'
  
  const TerminalContextMenu = lazy(() => import('../context-menu/TerminalContextMenu'))
-@@ -54,6 +56,7 @@ export function TerminalPaneSurface({
-     contextMenu,
+@@ -98,6 +100,7 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
+     chatPane,
      contextMenuCanContinueInNewSession,
      contextMenuCanResumeInChat,
 +    contextMenuCanForkCliSession,
      contextMenuCanToggleChat,
      contextMenuIsChatView,
-     cwd,
-@@ -156,6 +159,19 @@ export function TerminalPaneSurface({
+     handleContextMenuToggleNativeChat,
+@@ -146,6 +149,19 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
    if (contextMenu.open && !hasOpenedContextMenu) {
      setHasOpenedContextMenu(true)
    }
@@ -56588,7 +57472,7 @@ index d08056305f5..e85f15ad5d6 100644
  
    return (
      <>
-@@ -276,6 +292,7 @@ export function TerminalPaneSurface({
+@@ -303,6 +319,7 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
              canContinueAgentSessionInNewSession={contextMenuCanContinueInNewSession}
              onContinueAgentSessionInNewSession={contextMenu.onContinueAgentSessionInNewSession}
              onForkAgentSession={() => void contextMenu.onForkAgentSession()}
@@ -56597,10 +57481,10 @@ index d08056305f5..e85f15ad5d6 100644
              draftPaneKey={contextMenu.menuPane && makePaneKey(tabId, contextMenu.menuPane.leafId)}
              isNativeChatView={contextMenuIsChatView}
 diff --git a/src/renderer/src/components/terminal-pane/controller/use-terminal-pane-projection.ts b/src/renderer/src/components/terminal-pane/controller/use-terminal-pane-projection.ts
-index 40bc968b85d..275d8a41e24 100644
+index 0482c72bf30..bc7d88f9909 100644
 --- a/src/renderer/src/components/terminal-pane/controller/use-terminal-pane-projection.ts
 +++ b/src/renderer/src/components/terminal-pane/controller/use-terminal-pane-projection.ts
-@@ -91,6 +91,7 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
+@@ -79,6 +79,7 @@ export function useTerminalPaneProjection({
      resolveAgentForLeaf,
      activePaneCanContinueInNewSession,
      contextMenuCanContinueInNewSession,
@@ -56608,14 +57492,14 @@ index 40bc968b85d..275d8a41e24 100644
      activePaneCanResumeInChat,
      contextMenuCanToggleChat,
      contextMenuIsChatView,
-@@ -145,6 +146,7 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
-     resolveAgentForLeaf,
-     activePaneCanContinueInNewSession,
-     contextMenuCanContinueInNewSession,
-+    contextMenuCanForkCliSession,
-     activePaneCanResumeInChat,
-     contextMenuCanToggleChat,
-     contextMenuIsChatView,
+@@ -124,6 +125,7 @@ export function useTerminalPaneProjection({
+       resolveAgentForLeaf,
+       activePaneCanContinueInNewSession,
+       contextMenuCanContinueInNewSession,
++      contextMenuCanForkCliSession,
+       activePaneCanResumeInChat,
+       contextMenuCanToggleChat,
+       contextMenuIsChatView,
 diff --git a/src/renderer/src/components/terminal-pane/session-fork/PaneCliSessionForkMenuItems.tsx b/src/renderer/src/components/terminal-pane/session-fork/PaneCliSessionForkMenuItems.tsx
 new file mode 100644
 index 00000000000..3f8c2047e93
@@ -56643,7 +57527,7 @@ index 00000000000..3f8c2047e93
 +}
 diff --git a/src/renderer/src/components/terminal-pane/session-fork/terminal-pane-cli-session-fork.ts b/src/renderer/src/components/terminal-pane/session-fork/terminal-pane-cli-session-fork.ts
 new file mode 100644
-index 00000000000..a2347d683df
+index 00000000000..75a4422a869
 --- /dev/null
 +++ b/src/renderer/src/components/terminal-pane/session-fork/terminal-pane-cli-session-fork.ts
 @@ -0,0 +1,161 @@
@@ -56666,8 +57550,8 @@ index 00000000000..a2347d683df
 +import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
 +import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
 +import type { AiVaultResumeCommandSession } from '../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
-+import { notifyAiVaultSessionPreparationFailure } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-feedback'
-+import { resolveAiVaultTargetWorkspacePath } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-target'
++import { notifyAiVaultSessionPreparationFailure } from '@/lib/agent-session/resume/history/ai-vault-session-launch-feedback'
++import { resolveAiVaultTargetWorkspacePath } from '@/lib/agent-session/resume/history/ai-vault-session-launch-target'
 +import { describeAiVaultCliForkFailure } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork'
 +import { translate } from '@/i18n/i18n'
 +import type { AppState } from '@/store/types'
@@ -56809,10 +57693,10 @@ index 00000000000..a2347d683df
 +  }
 +}
 diff --git a/src/renderer/src/i18n/en-runtime-required.json b/src/renderer/src/i18n/en-runtime-required.json
-index 1362d5af42c..f975d1b3ca6 100644
+index ca5062f4340..5c17756b0c4 100644
 --- a/src/renderer/src/i18n/en-runtime-required.json
 +++ b/src/renderer/src/i18n/en-runtime-required.json
-@@ -536,6 +536,9 @@
+@@ -528,6 +528,9 @@
              "discardFailed_other": "Failed to discard {{count}} files",
              "discardStagedKeptWorktree_one": "Unstaged {{count}} file without changing its working copy",
              "discardStagedKeptWorktree_other": "Unstaged {{count}} files without changing their working copies",
@@ -56822,7 +57706,7 @@ index 1362d5af42c..f975d1b3ca6 100644
              "noteCount_one": "{{count}} note",
              "noteCount_other": "{{count}} notes",
              "scopeCommitCount_one": "{{count}} commit",
-@@ -4305,6 +4308,7 @@
+@@ -4321,6 +4324,7 @@
        "rateLimitedSoon": "GitHub rate limit reached. Try again in a few minutes.",
        "rateLimitedSoonSignedOut": "GitHub rate limit reached. Try again in a few minutes, or run `gh auth login` so Orca can use your account's higher limit.",
        "releaseListFailed": "Could not list {{channel}} builds (HTTP {{status}}).",
@@ -56830,7 +57714,7 @@ index 1362d5af42c..f975d1b3ca6 100644
        "releaseListUnreadable": "Could not read the {{channel}} release list.",
        "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
        "releaseRepoNotFound": "No releases repository found at {{repo}}.",
-@@ -4315,6 +4319,8 @@
+@@ -4331,6 +4335,8 @@
        "serveUpdateIncomplete": "The server update did not complete: {{reason}}",
        "unknownReleaseChannel": "Unknown release channel \"{{channel}}\".",
        "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
@@ -56896,10 +57780,10 @@ index 430e097b0fc..86209782a2f 100644
    return value
  }
 diff --git a/src/renderer/src/i18n/locales/en.json b/src/renderer/src/i18n/locales/en.json
-index 80b342d57f2..8396636f20e 100644
+index 9a5a54e332c..e555c9dcd63 100644
 --- a/src/renderer/src/i18n/locales/en.json
 +++ b/src/renderer/src/i18n/locales/en.json
-@@ -3785,6 +3785,7 @@
+@@ -3808,6 +3808,7 @@
              "b8a1618172": "Pull request detail generation is unavailable in the web client.",
              "e57c82d276": "Commit message model discovery is unavailable in the web client.",
              "9fc90740b6": "Commit message generation is unavailable in the web client.",
@@ -56907,7 +57791,7 @@ index 80b342d57f2..8396636f20e 100644
              "fb290366b2": "Unavailable on web."
            }
          },
-@@ -17167,7 +17168,8 @@
+@@ -17194,7 +17195,8 @@
              "clipboardStagingUnavailable": "Could not copy the file because Orca's temporary storage is unavailable",
              "revealInFinder": "Reveal in Finder",
              "openContainingFolder": "Open Containing Folder",
@@ -56917,7 +57801,7 @@ index 80b342d57f2..8396636f20e 100644
            },
            "FileExplorerToolbar": {
              "d238264654": "Show Git Ignored Files",
-@@ -17583,6 +17585,39 @@
+@@ -17612,6 +17614,39 @@
              "scopeOlderHistory": "Older history in Git Graph",
              "scopeNoUncommitted": "No uncommitted changes.",
              "scopeCommitFiles": "Files",
@@ -56957,7 +57841,7 @@ index 80b342d57f2..8396636f20e 100644
              "gitGraphButton": "Graph",
              "compareLoadingAgainst": "Comparing against {{base}}",
              "operationAbortConfirm": "Select again to abort",
-@@ -27247,6 +27282,11 @@
+@@ -27315,6 +27350,11 @@
        "statusUnavailable": "Unavailable",
        "hostUnreachable": "Couldn't reach {{host}}."
      },
@@ -56969,7 +57853,7 @@ index 80b342d57f2..8396636f20e 100644
      "paneResize": {
        "resizeSplit": "Resize split",
        "resizeSidebar": "Resize sidebar"
-@@ -29346,6 +29386,9 @@
+@@ -29417,6 +29457,9 @@
        "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
        "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
        "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
@@ -56980,10 +57864,10 @@ index 80b342d57f2..8396636f20e 100644
        "profileStateRollbackRequired": "This build predates SQLite profile storage. Quit Orca and run the current CLI’s “{{command}}” for each profile before installing it manually.",
        "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS, Windows, and Linux.",
 diff --git a/src/renderer/src/i18n/locales/zh.json b/src/renderer/src/i18n/locales/zh.json
-index c69d90c0502..686b4f44325 100644
+index afa998bb87c..434a67cc6e1 100644
 --- a/src/renderer/src/i18n/locales/zh.json
 +++ b/src/renderer/src/i18n/locales/zh.json
-@@ -2650,6 +2650,7 @@
+@@ -2664,6 +2664,7 @@
              "b8a1618172": "PR 详细信息生成在 Web 客户端中不可用",
              "e57c82d276": "Web 客户端无法发现提交信息模型",
              "9fc90740b6": "Web 客户端无法生成提交信息",
@@ -56991,7 +57875,7 @@ index c69d90c0502..686b4f44325 100644
              "fb290366b2": "无法在网络上使用"
            }
          },
-@@ -15998,6 +15999,7 @@
+@@ -16016,6 +16017,7 @@
              "c2112579f6": "下载",
              "7ac885bd2f": "下载文件夹",
              "dd112c81d2": "在 Orca 浏览器中打开",
@@ -56999,7 +57883,7 @@ index c69d90c0502..686b4f44325 100644
              "1bb9be455c": "添加为项目...",
              "0fec99bfd7": "创建副本",
              "f61af83316": "新建文件夹",
-@@ -16445,7 +16447,39 @@
+@@ -16465,7 +16467,39 @@
              "clearNotesFromFile_one": "要清除 {{path}} 中的 {{count}} 条备注吗？",
              "generateCommitFailed": "生成提交信息失败",
              "loadCommitsFailed": "加载提交记录失败",
@@ -57040,7 +57924,7 @@ index c69d90c0502..686b4f44325 100644
            },
            "SourceControlAgentActionDialog": {
              "8e856842d1": "无法启动选定的智能体",
-@@ -26132,6 +26166,11 @@
+@@ -26196,6 +26230,11 @@
          "addedCount_other": "已添加 {{count}} 个文件",
          "moreFailures": "…还有 {{count}} 个"
        }
@@ -57052,7 +57936,7 @@ index c69d90c0502..686b4f44325 100644
      }
    },
    "dashboardPopout": {
-@@ -29443,7 +29482,10 @@
+@@ -29519,7 +29558,10 @@
        "runningInstancesCheckFailed": "无法检查是否有其他正在运行的 Orca 实例。Orca 将保持打开状态，请重试。如果检查持续失败，请关闭其他 Orca 实例和后台 orca serve 服务器，然后退出 Orca，让更新在退出时安装。完成后重新打开 Orca。",
        "serveRestartPrepareFailed": "无法准备受监管的服务器重启。Orca 将继续运行。",
        "serveNotSupervised": "此 orca serve 进程并非由支持更新的监管程序启动。请保持其运行，并通过对应的服务管理器更新 Orca。",
@@ -57129,13 +58013,15 @@ index 00000000000..81a9987adc0
 +}
 diff --git a/src/renderer/src/lib/files/os-open/open-workspace-file-externally.ts b/src/renderer/src/lib/files/os-open/open-workspace-file-externally.ts
 new file mode 100644
-index 00000000000..4b45d339635
+index 00000000000..ac15bbba8eb
 --- /dev/null
 +++ b/src/renderer/src/lib/files/os-open/open-workspace-file-externally.ts
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,118 @@
 +import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 +import { toast } from 'sonner'
 +import { translate } from '@/i18n/i18n'
++import { basename } from '@/lib/path'
++import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 +import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 +import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 +import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
@@ -57143,6 +58029,13 @@ index 00000000000..4b45d339635
 +  buildWorkspaceFileContextForFile,
 +  canClientOsOpenWorkspaceFile
 +} from '@/runtime/files/workspace-file-host-routing'
++import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
++import {
++  acquireTerminalArtifactGrant,
++  pinTerminalArtifactGrantTarget,
++  type TerminalArtifactGrantTarget
++} from '@/runtime/files/grants/runtime-terminal-artifact-grant'
++import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 +import { useAppStore } from '@/store'
 +import { downloadAndOpenRemoteTerminalFile } from '@/components/terminal-pane/links/files/terminal-remote-file-download-open'
 +
@@ -57151,6 +58044,7 @@ index 00000000000..4b45d339635
 +  relativePath: string
 +  worktreeId: string
 +  runtimeEnvironmentId?: string | null
++  externalSshTargetId?: string | null
 +}
 +
 +/** Download remote files before asking the client OS to open them. */
@@ -57191,6 +58085,52 @@ index 00000000000..4b45d339635
 +        { value0: file.relativePath }
 +      )
 +    )
++    return
++  }
++  // Outside-workspace runtime files (e.g. bot attachments) require a host-issued artifact grant before download.
++  if (
++    fileContext.target.kind === 'environment' &&
++    fileContext.worktreeId &&
++    !isRemoteRuntimeFileOperation(fileContext, file.filePath)
++  ) {
++    // The grant request asks the host, and a stopped WSL distro must not be asked: asking could boot it.
++    if (refuseStoppedWslHostFile(fileContext, file.filePath, true)) {
++      return
++    }
++    // Pin before the first await so a same-id re-pair cannot open another host's file.
++    const grantTarget: TerminalArtifactGrantTarget = pinTerminalArtifactGrantTarget({
++      target: fileContext.target,
++      worktreeId: fileContext.worktreeId,
++      absolutePath: file.filePath
++    })
++    const pinnedContext = {
++      ...fileContext,
++      expectedEnvironmentPairingRevision: grantTarget.expectedEnvironmentPairingRevision
++    }
++    const fallbackMessage = translate(
++      'auto.components.terminal.pane.TerminalLinkActionPopover.downloadOpenFailed',
++      "Failed to download '{{value0}}'.",
++      { value0: basename(file.filePath) || file.relativePath }
++    )
++    void (async () => {
++      try {
++        const granted = await acquireTerminalArtifactGrant(grantTarget)
++        if (!granted) {
++          toast.error(fallbackMessage)
++          return
++        }
++        const handled = await downloadAndOpenRemoteTerminalFile(
++          pinnedContext,
++          granted.absolutePath,
++          { grant: { terminalArtifactGrantId: granted.grantId } }
++        )
++        if (!handled) {
++          toast.error(fallbackMessage)
++        }
++      } catch (error) {
++        toast.error(extractIpcErrorMessage(error, fallbackMessage))
++      }
++    })()
 +    return
 +  }
 +  void downloadAndOpenRemoteTerminalFile(fileContext, file.filePath)
@@ -58208,7 +59148,7 @@ index 00000000000..8e26af56c7c
 +  expect(startup.command).not.toContain('CLAUDE_CONFIG_DIR')
 +})
 diff --git a/src/shared/ai-vault/resume/ai-vault-resume-startup.ts b/src/shared/ai-vault/resume/ai-vault-resume-startup.ts
-index 90936d2255e..8439a86f232 100644
+index 02fc2a1e2f4..8df9409114f 100644
 --- a/src/shared/ai-vault/resume/ai-vault-resume-startup.ts
 +++ b/src/shared/ai-vault/resume/ai-vault-resume-startup.ts
 @@ -12,7 +12,12 @@ import {
@@ -58273,7 +59213,7 @@ index 90936d2255e..8439a86f232 100644
          ...managedDataAccountResumeEnv(session),
          ...(kiroHome ? { KIRO_HOME: kiroHome } : {}),
          ...(dshHome ? { DSH_HOME: dshHome } : {})
-@@ -195,6 +218,7 @@ export function buildAiVaultLocalResumeStartup(
+@@ -196,6 +219,7 @@ export function buildAiVaultLocalResumeStartup(
                  codexHome,
                  kiroHome,
                  dshHome,
@@ -58281,7 +59221,7 @@ index 90936d2255e..8439a86f232 100644
                  shell: liveShell,
                  clearEnvNames
                }),
-@@ -215,12 +239,14 @@ export function buildAiVaultLocalResumeStartup(
+@@ -216,12 +240,14 @@ export function buildAiVaultLocalResumeStartup(
        resumeFilePath,
        cwd,
        platform,
@@ -58297,7 +59237,7 @@ index 90936d2255e..8439a86f232 100644
      ...startupCwd,
      ...realHomeCodexResumeEnvDeletion(session)
    }
-@@ -232,17 +258,23 @@ export function buildAiVaultForkStartup(
+@@ -233,17 +259,23 @@ export function buildAiVaultForkStartup(
  ): AiVaultResumeStartup | null {
    const { session, settings } = args
    const { platform, codexHome, liveShell } = args.host
@@ -58323,7 +59263,7 @@ index 90936d2255e..8439a86f232 100644
      platform,
      agentHostPlatform: args.host.agentHostPlatform,
      shell: liveShell,
-@@ -252,7 +284,10 @@ export function buildAiVaultForkStartup(
+@@ -253,7 +285,10 @@ export function buildAiVaultForkStartup(
        undefined,
        resolveStartupShell(platform, liveShell)
      ),
@@ -58362,10 +59302,10 @@ index 00000000000..57e4cf57251
 +    .replace(/\bORCA\b/g, productName.toUpperCase())
 +}
 diff --git a/src/shared/backend/backend-filesystem-ipc-channels.ts b/src/shared/backend/backend-filesystem-ipc-channels.ts
-index 765ec7e902e..fe530efcaf7 100644
+index 551cf411499..762c002cdb6 100644
 --- a/src/shared/backend/backend-filesystem-ipc-channels.ts
 +++ b/src/shared/backend/backend-filesystem-ipc-channels.ts
-@@ -58,6 +58,17 @@ export const FILESYSTEM_GIT_AT_RISK_CHANNELS = [
+@@ -109,6 +109,17 @@ export const FILESYSTEM_GIT_AT_RISK_CHANNELS = [
    'git:cancelAtRiskLocalFiles'
  ] as const
  
@@ -58383,7 +59323,7 @@ index 765ec7e902e..fe530efcaf7 100644
  export const FILESYSTEM_GIT_REBASE_CHANNELS = ['git:continueRebase', 'git:rebaseAutoStash'] as const
  
  export const FILESYSTEM_GIT_ABORT_CHANNELS = ['git:abortMerge', 'git:abortRebase'] as const
-@@ -115,6 +126,7 @@ export const BACKEND_GIT_IPC_INVOKE_CHANNELS = [
+@@ -166,6 +177,7 @@ export const BACKEND_GIT_IPC_INVOKE_CHANNELS = [
    ...FILESYSTEM_GIT_STATUS_CHANNELS,
    ...FILESYSTEM_GIT_HISTORY_CHANNELS,
    ...FILESYSTEM_GIT_AT_RISK_CHANNELS,
@@ -58497,10 +59437,10 @@ index 00000000000..2fe1597624b
 +}
 +export type TasksApi = (request: TasksRequest) => Promise<TasksResponse>
 diff --git a/src/shared/plugins/languages/protected-copy-keys.json b/src/shared/plugins/languages/protected-copy-keys.json
-index 7d6dffa6ccb..a5cb69e7377 100644
+index 2726578a4f7..ab08782d0c4 100644
 --- a/src/shared/plugins/languages/protected-copy-keys.json
 +++ b/src/shared/plugins/languages/protected-copy-keys.json
-@@ -232,6 +232,10 @@
+@@ -228,6 +228,10 @@
      "auto.components.right.sidebar.SourceControl.e48caaf0dd",
      "auto.components.right.sidebar.SourceControl.eae7a1da5f",
      "auto.components.right.sidebar.SourceControl.f4c766f1ca",
@@ -58537,10 +59477,10 @@ index 6da065409cd..760d1eca3f1 100644
  
  export type NestedRepoCandidate = {
 diff --git a/src/shared/rpc-contract/ai-vault/ai-vault-params.ts b/src/shared/rpc-contract/ai-vault/ai-vault-params.ts
-index 59d15e3e8b6..903167c3b21 100644
+index 31d5c70f628..25fa9037c47 100644
 --- a/src/shared/rpc-contract/ai-vault/ai-vault-params.ts
 +++ b/src/shared/rpc-contract/ai-vault/ai-vault-params.ts
-@@ -71,6 +71,7 @@ const AiVaultRowResumeParams = lazyZodSchema(() =>
+@@ -72,6 +72,7 @@ const AiVaultRowResumeParams = lazyZodSchema(() =>
        filePath: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH),
        codexHome: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH).nullable(),
        executionHostId: z.string().optional(),
@@ -58574,7 +59514,7 @@ index 539b16c5156..d8dabc46a9b 100644
    sourceControlGroupOrder: SourceControlGroupOrder
    /** Compare base defaults to the branch upstream instead of the repo default; affects only the compare/diff view, not the PR/rebase target. Per-user. */
 diff --git a/src/shared/telemetry/telemetry-settings-types.ts b/src/shared/telemetry/telemetry-settings-types.ts
-index e38c4574c0a..983d4e4556c 100644
+index 0085cef7675..bf462faa00b 100644
 --- a/src/shared/telemetry/telemetry-settings-types.ts
 +++ b/src/shared/telemetry/telemetry-settings-types.ts
 @@ -32,7 +32,7 @@ export type ChatUiLaunchTipCohort =
