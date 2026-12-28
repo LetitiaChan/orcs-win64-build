@@ -2,11 +2,12 @@ name: Orcs Win64 Release
 
 # Builds the Orcs-branded Windows x64 installer from an upstream Orca release tag.
 # State: a GitHub Release tagged orcs-<upstream tag> (for example orcs-v1.4.287) in this repo.
-# Polling: every 2 hours. Manual: workflow_dispatch with an optional upstream tag.
+# Polling: 3 times daily (02:00, 10:00, 18:00 UTC). Manual: workflow_dispatch with an optional upstream tag.
 
 on:
   schedule:
-    - cron: '0 */2 * * *'
+    # 02:00 / 10:00 / 18:00 UTC = 10:00 / 18:00 / 02:00 Asia/Shanghai (UTC+8)
+    - cron: '0 2,10,18 * * *'
   workflow_dispatch:
     inputs:
       tag:
@@ -25,6 +26,9 @@ jobs:
   detect:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
     outputs:
       tag: ${{ steps.detect.outputs.tag }}
       release_tag: ${{ steps.detect.outputs.release_tag }}
@@ -37,6 +41,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_TAG: ${{ inputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           tag="${INPUT_TAG:-}"
@@ -58,6 +63,22 @@ jobs:
           if gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "should_build=false" >> "$GITHUB_OUTPUT"
             echo "Already built $release_tag; nothing to do."
+          elif [ "$EVENT_NAME" = "schedule" ]; then
+            # Skip scheduled retries if the same upstream tag already failed at this exact repo commit.
+            # Pushing a patch fix changes GITHUB_SHA (auto-retries); workflow_dispatch always bypasses this check.
+            fail_key="orcs-fail-key:${tag}:${GITHUB_SHA}"
+            failed_issue="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+              --search '"Win64 build failed" in:title' \
+              --json number,body,comments 2>/dev/null \
+              | jq -r --arg key "$fail_key" \
+                '[.[] | select(((.body // "") | contains($key)) or any(.comments[]?; ((.body // "") | contains($key))))][0].number // empty' || true)"
+            if [ -n "$failed_issue" ]; then
+              echo "should_build=false" >> "$GITHUB_OUTPUT"
+              echo "Already failed for $tag at commit ${GITHUB_SHA:0:7} (open issue #${failed_issue}); skipping scheduled retry."
+            else
+              echo "should_build=true" >> "$GITHUB_OUTPUT"
+              echo "Will build $release_tag."
+            fi
           else
             echo "should_build=true" >> "$GITHUB_OUTPUT"
             echo "Will build $release_tag."
@@ -356,8 +377,11 @@ jobs:
         run: |
           set -euo pipefail
           title="[CI] Win64 build failed for ${TAG}"
-          body="$(printf 'Run: %s\n\nJob results:\n- detect: %s\n- build: %s\n- publish: %s\n' \
-            "$RUN_URL" "$DETECT_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT")"
+          body="$(printf 'Run: %s\nCommit: %s\n\nJob results:\n- detect: %s\n- build: %s\n- publish: %s\n' \
+            "$RUN_URL" "$GITHUB_SHA" "$DETECT_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT")"
+          if [ "$BUILD_RESULT" = "failure" ] && [ -n "$TAG" ] && [ "$TAG" != "unknown" ]; then
+            body="$(printf '%s\n<!-- orcs-fail-key:%s:%s -->\n' "$body" "$TAG" "$GITHUB_SHA")"
+          fi
           existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
             --search '"Win64 build failed" in:title' --json number --jq '.[0].number // empty')"
           if [ -n "$existing" ]; then
